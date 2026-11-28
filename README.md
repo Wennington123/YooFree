@@ -65,8 +65,9 @@ Todas as versões fazem a mesma coisa:
 - 💡 **Tela sempre ativa** enquanto assiste — não apaga por inatividade durante a transmissão
 - 🌐 **Português e inglês**: o inglês é o padrão (fallback) e o português (Brasil) entra automaticamente quando o sistema está em português — escolha também por app em *Configurações do Android → Apps → YooFree → Idioma*
 - 🎛️ **Configurações**: tema (sistema/claro/escuro), inverter comandos PTZ, glossário dos termos e apoio ao projeto
+- 🎨 **Interface Material 3**: tema claro/escuro, cores tonais, ícones do sistema e transições suaves; o vídeo ocupa a tela toda no modo paisagem (barras do sistema escondidas)
 
-E o Android ainda tem **modo paisagem** com HUD que esconde, **zoom por gesto** de dois dedos, **som** da câmera e **busca automática** dela na rede. O desktop Linux tem PTZ, zoom (1x–5x), girar, gravar, senha RTSP (Digest), keepalive de 10s e reconexão automática; lá o IP da câmera é digitado e o som ainda não está implementado.
+E o Android ainda tem **modo paisagem** com HUD que **some sozinho** e volta com um toque na tela, **zoom por gesto** de dois dedos, **som** da câmera e **busca automática** dela na rede. O desktop Linux tem PTZ, zoom (1x–5x), girar, gravar, senha RTSP (Digest), keepalive de 10s e reconexão automática; lá o IP da câmera é digitado e o som ainda não está implementado.
 
 ---
 
@@ -82,6 +83,9 @@ E o Android ainda tem **modo paisagem** com HUD que esconde, **zoom por gesto** 
    **IP da câmera**, ex.: `192.168.1.2`) e toque em **Conectar**.
 4. **PTZ** pelas setas, **zoom** no `−`/`+`, **girar** no botão, **gravar** no botão.
    Os vídeos ficam em `Android/data/br.yoofree.app/files/YooFree/`.
+5. Deite o celular para assistir em tela cheia: o HUD (controles) some sozinho em
+   **5 segundos** e volta com um toque na tela — dá pra escondê-lo na hora com o
+   mesmo toque. Toque duplo continua alternando o zoom.
 
 > **Atualizando de uma versão anterior à 0.7?** Desinstale a antiga antes: a 0.7
 > em diante é assinada com chave de release, e o Android não deixa instalar por
