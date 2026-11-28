@@ -208,14 +208,15 @@ private fun LandscapeScreen(
     prefs: android.content.SharedPreferences,
     onOpenSettings: () -> Unit,
 ) {
-    var surfaceReady by remember { mutableStateOf(false) }
     var hudVisible by remember { mutableStateOf(true) }
     // Incrementa a cada toque no HUD; reinicia o auto-hide.
     var hudActivity by remember { mutableIntStateOf(0) }
     val bump: () -> Unit = { hudActivity++ }
 
-    LaunchedEffect(hudVisible, hudActivity) {
-        if (!hudVisible) return@LaunchedEffect
+    // So esconde sozinho quando ha camera conectada. Sem conexao o HUD fica
+    // visivel (o botao de energia precisa estar a mao).
+    LaunchedEffect(hudVisible, hudActivity, vm.connected) {
+        if (!hudVisible || !vm.connected) return@LaunchedEffect
         delay(5_000)
         hudVisible = false
     }
@@ -233,7 +234,7 @@ private fun LandscapeScreen(
                 hudVisible = !hudVisible
                 bump()
             },
-        ) { surfaceReady = it }
+        ) {}
 
         AnimatedVisibility(
             visible = hudVisible,
@@ -271,7 +272,6 @@ private fun LandscapeScreen(
                 LandscapeDock(
                     vm = vm,
                     prefs = prefs,
-                    surfaceReady = surfaceReady,
                     bump = bump,
                     modifier = Modifier
                         .align(Alignment.BottomCenter)
@@ -286,7 +286,6 @@ private fun LandscapeScreen(
 private fun LandscapeDock(
     vm: CameraViewModel,
     prefs: android.content.SharedPreferences,
-    surfaceReady: Boolean,
     bump: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -304,7 +303,7 @@ private fun LandscapeDock(
             YooIconButton(
                 icon = Icons.Rounded.PowerSettingsNew,
                 description = stringResource(if (vm.connected) R.string.action_disconnect else R.string.action_connect),
-                enabled = vm.connected || (vm.host.isNotBlank() && surfaceReady),
+                enabled = vm.connected || vm.host.isNotBlank(),
                 container = if (vm.connected)
                     MaterialTheme.colorScheme.surfaceContainerHighest
                 else Accent,

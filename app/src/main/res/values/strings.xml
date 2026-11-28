@@ -6,7 +6,7 @@
     <!-- Video area -->
     <string name="video_empty_title">No camera connected</string>
     <string name="video_empty_body">Enter the camera IP below and tap Connect.</string>
-    <string name="video_empty_hud_body">Tap ⏻ to reconnect to the last camera.</string>
+    <string name="video_empty_hud_body">Tap the power button to reconnect.</string>
     <string name="live_badge">LIVE</string>
 
     <!-- Connection status -->

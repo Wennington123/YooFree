@@ -6,7 +6,7 @@
     <!-- Video area -->
     <string name="video_empty_title">Nenhuma câmera conectada</string>
     <string name="video_empty_body">Digite o IP da câmera abaixo e toque em Conectar.</string>
-    <string name="video_empty_hud_body">Toque em ⏻ para reconectar à última câmera.</string>
+    <string name="video_empty_hud_body">Toque no botão de energia para reconectar.</string>
     <string name="live_badge">AO VIVO</string>
 
     <!-- Connection status -->
