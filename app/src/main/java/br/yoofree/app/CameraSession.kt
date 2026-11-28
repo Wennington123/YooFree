@@ -33,8 +33,13 @@ class CameraSession(
     private var sps: ByteArray? = null
     private var pps: ByteArray? = null
 
+    /** Avisa a UI no primeiro frame realmente decodificado (badge AO VIVO). */
+    var onFirstFrame: (() -> Unit)? = null
+    @Volatile private var firstFrameSent = false
+
     fun connect() {
         sawError = false
+        firstFrameSent = false
         onState(res.getString(R.string.status_connecting, displayHost))
         decoder.start()
         client.start()
@@ -113,6 +118,10 @@ class CameraSession(
     override fun onConnected() = onState(res.getString(R.string.status_connected))
 
     override fun onAccessUnit(nals: List<ByteArray>, ptsUs: Long) {
+        if (!firstFrameSent) {
+            firstFrameSent = true
+            onFirstFrame?.invoke()
+        }
         if (vps == null || sps == null || pps == null) {
             for (nal in nals) {
                 if (nal.size < 2) continue

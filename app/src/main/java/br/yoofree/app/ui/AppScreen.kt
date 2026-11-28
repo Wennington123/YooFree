@@ -253,7 +253,7 @@ private fun LandscapeScreen(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.SpaceBetween,
                 ) {
-                    StatusPill(vm)
+                    StatusPill(vm, maxWidth = 320.dp)
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         GlassIconButton(
                             icon = Icons.Rounded.ScreenRotation,
@@ -272,7 +272,6 @@ private fun LandscapeScreen(
                     vm = vm,
                     prefs = prefs,
                     surfaceReady = surfaceReady,
-                    onOpenSettings = onOpenSettings,
                     bump = bump,
                     modifier = Modifier
                         .align(Alignment.BottomCenter)
@@ -288,7 +287,6 @@ private fun LandscapeDock(
     vm: CameraViewModel,
     prefs: android.content.SharedPreferences,
     surfaceReady: Boolean,
-    onOpenSettings: () -> Unit,
     bump: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -338,14 +336,6 @@ private fun LandscapeDock(
             InlineZoom(vm, bump)
             HudDivider()
             InlinePtz(vm, bump)
-
-            HudDivider()
-            YooIconButton(
-                icon = Icons.Rounded.Settings,
-                description = stringResource(R.string.desc_settings),
-                container = Color.Transparent,
-                onClick = { bump(); onOpenSettings() },
-            )
         }
     }
 }
@@ -452,7 +442,7 @@ private fun Header(vm: CameraViewModel, onOpenSettings: () -> Unit) {
 }
 
 @Composable
-private fun StatusPill(vm: CameraViewModel) {
+private fun StatusPill(vm: CameraViewModel, maxWidth: Dp = 190.dp) {
     val dotColor = when {
         vm.connected -> Good
         vm.scanning -> Accent
@@ -479,7 +469,7 @@ private fun StatusPill(vm: CameraViewModel) {
             style = MaterialTheme.typography.labelSmall,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.widthIn(max = 190.dp),
+            modifier = Modifier.widthIn(max = maxWidth),
         )
     }
 }
@@ -549,11 +539,11 @@ private fun VideoSurface(
         )
 
         if (!vm.connected) {
-            EmptyVideoHint()
-        } else {
+            EmptyVideoHint(compact = !rounded)
+        } else if (vm.streaming) {
             LiveBadge(
                 Modifier
-                    .align(Alignment.TopStart)
+                    .align(Alignment.BottomStart)
                     .padding(12.dp)
             )
         }
@@ -569,7 +559,7 @@ private fun VideoSurface(
 }
 
 @Composable
-private fun EmptyVideoHint() {
+private fun EmptyVideoHint(compact: Boolean) {
     Column(
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(8.dp),
@@ -586,7 +576,7 @@ private fun EmptyVideoHint() {
             style = MaterialTheme.typography.titleMedium,
         )
         Text(
-            text = stringResource(R.string.video_empty_body),
+            text = stringResource(if (compact) R.string.video_empty_hud_body else R.string.video_empty_body),
             color = Color.White.copy(alpha = 0.4f),
             style = MaterialTheme.typography.bodySmall,
             textAlign = TextAlign.Center,

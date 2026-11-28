@@ -22,6 +22,8 @@ class CameraViewModel(app: Application) : AndroidViewModel(app) {
     var password by mutableStateOf("")
     var status by mutableStateOf(res.getString(R.string.status_stopped))
     var connected by mutableStateOf(false)
+    /** Ha video de verdade na tela (primeiro frame decodificado). */
+    var streaming by mutableStateOf(false)
     var recording by mutableStateOf(false)
     var zoom by mutableStateOf(1.0f)
     var offsetX by mutableStateOf(0f)
@@ -54,12 +56,14 @@ class CameraViewModel(app: Application) : AndroidViewModel(app) {
             session?.disconnect()
             session = null
             connected = false
+            streaming = false
             recording = false
         } else {
             val target = host.trim()
             if (target.isEmpty()) return
             val (h, p) = parseHostPort(target)
             val s = CameraSession(getApplication(), h, p, password.trim()) { status = it }
+            s.onFirstFrame = { main.post { streaming = true } }
             session = s
             // O Surface do TextureView normalmente ja existe antes de conectar.
             s.setSurface(currentSurface)
