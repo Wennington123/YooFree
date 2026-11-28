@@ -4,6 +4,7 @@ import android.content.Context
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
+import androidx.activity.enableEdgeToEdge
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.getValue
@@ -19,6 +20,9 @@ import br.yoofree.app.ui.YooFreeTheme
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        // Edge-to-edge (Material 3): o conteudo desenha atras das barras do
+        // sistema e usa insets do Compose; o modo horizontal esconde as barras.
+        enableEdgeToEdge()
         val prefs = getSharedPreferences("yoofree", Context.MODE_PRIVATE)
         setContent {
             var themeMode by remember {

@@ -11,10 +11,14 @@ import android.view.WindowManager
 import android.widget.Toast
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -36,14 +40,36 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RectangleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.BrightnessAuto
+import androidx.compose.material.icons.rounded.DarkMode
+import androidx.compose.material.icons.rounded.FiberManualRecord
+import androidx.compose.material.icons.rounded.KeyboardArrowDown
+import androidx.compose.material.icons.rounded.KeyboardArrowLeft
+import androidx.compose.material.icons.rounded.KeyboardArrowRight
+import androidx.compose.material.icons.rounded.KeyboardArrowUp
+import androidx.compose.material.icons.rounded.LightMode
+import androidx.compose.material.icons.rounded.PowerSettingsNew
+import androidx.compose.material.icons.rounded.Remove
+import androidx.compose.material.icons.rounded.ScreenRotation
+import androidx.compose.material.icons.rounded.Search
+import androidx.compose.material.icons.rounded.Settings
+import androidx.compose.material.icons.rounded.Stop
+import androidx.compose.material.icons.rounded.Videocam
+import androidx.compose.material.icons.rounded.VolumeOff
+import androidx.compose.material.icons.rounded.VolumeUp
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
@@ -54,8 +80,10 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -67,6 +95,7 @@ import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalClipboardManager
@@ -74,22 +103,22 @@ import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
-import androidx.compose.ui.viewinterop.AndroidView
+import androidx.core.view.WindowCompat
+import androidx.core.view.WindowInsetsCompat
+import androidx.core.view.WindowInsetsControllerCompat
 import androidx.lifecycle.viewmodel.compose.viewModel
 import br.yoofree.app.CameraViewModel
 import br.yoofree.app.R
+import kotlinx.coroutines.delay
 
 @Composable
 fun YooFreeApp(onThemeMode: (ThemeMode) -> Unit = {}) {
@@ -115,6 +144,18 @@ fun YooFreeApp(onThemeMode: (ThemeMode) -> Unit = {}) {
 
     val landscape = LocalConfiguration.current.orientation ==
         android.content.res.Configuration.ORIENTATION_LANDSCAPE
+
+    // Tela cheia de verdade na horizontal: some com status/navigation bar para
+    // nada cobrir o video. Volta a mostra-las ao girar para retrato/sair.
+    DisposableEffect(landscape) {
+        val window = (context as? Activity)?.window
+        val controller = window?.let { WindowCompat.getInsetsController(it, it.decorView) }
+        controller?.systemBarsBehavior =
+            WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+        if (landscape) controller?.hide(WindowInsetsCompat.Type.systemBars())
+        else controller?.show(WindowInsetsCompat.Type.systemBars())
+        onDispose { controller?.show(WindowInsetsCompat.Type.systemBars()) }
+    }
 
     if (landscape) {
         LandscapeScreen(vm, prefs, onOpenSettings = { showSettings = true })
@@ -143,18 +184,23 @@ private fun PortraitScreen(
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .background(Bg)
+            .background(MaterialTheme.colorScheme.surface)
             .safeDrawingPadding()
-            .padding(horizontal = 18.dp, vertical = 14.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp),
+            .padding(horizontal = 16.dp, vertical = 12.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
         Header(vm, onOpenSettings)
         VideoSurface(vm, Modifier.fillMaxWidth().weight(1f)) { surfaceReady = it }
         ConnectArea(vm, prefs, surfaceReady)
-        ControlCard(vm)
+        ControlDock(vm)
     }
 }
 
+/**
+ * Horizontal: video em tela cheia, sem recortes, e o HUD flutua por cima.
+ * O HUD some sozinho (5s) e volta com um toque no video — assim ele nao fica
+ * cobrindo a camera o tempo todo. Botoes do HUD reiniciam o temporizador.
+ */
 @Composable
 private fun LandscapeScreen(
     vm: CameraViewModel,
@@ -163,84 +209,213 @@ private fun LandscapeScreen(
 ) {
     var surfaceReady by remember { mutableStateOf(false) }
     var hudVisible by remember { mutableStateOf(true) }
+    // Incrementa a cada toque no HUD; reinicia o auto-hide.
+    var hudActivity by remember { mutableIntStateOf(0) }
+    val bump: () -> Unit = { hudActivity++ }
+
+    LaunchedEffect(hudVisible, hudActivity) {
+        if (!hudVisible) return@LaunchedEffect
+        delay(5_000)
+        hudVisible = false
+    }
+
     Box(
         modifier = Modifier
             .fillMaxSize()
-            .background(Color.Black)
-            .pointerInput(Unit) {
-                detectTapGestures { hudVisible = !hudVisible }
-            }
+            .background(Color.Black),
     ) {
-        VideoSurface(vm, Modifier.fillMaxSize()) { surfaceReady = it }
+        VideoSurface(
+            vm = vm,
+            modifier = Modifier.fillMaxSize(),
+            rounded = false,
+            onSingleTap = {
+                hudVisible = !hudVisible
+                bump()
+            },
+        ) { surfaceReady = it }
+
         AnimatedVisibility(
             visible = hudVisible,
-            enter = fadeIn(),
-            exit = fadeOut(),
-            modifier = Modifier.align(Alignment.BottomCenter),
+            enter = fadeIn(tween(180)) + slideInVertically(tween(220)) { it / 12 },
+            exit = fadeOut(tween(160)) + slideOutVertically(tween(180)) { it / 12 },
         ) {
-            Surface(
+            Box(
                 modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(12.dp),
-                shape = MaterialTheme.shapes.large,
-                color = Panel.copy(alpha = 0.92f),
+                    .fillMaxSize()
+                    .safeDrawingPadding()
+                    .padding(horizontal = 16.dp, vertical = 12.dp),
             ) {
-                Column(modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp)) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                    ) {
-                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            ConnectButton(vm, prefs, surfaceReady, compact = true)
-                            RoundButton(
-                                glyph = if (vm.recording) "■" else "●",
-                                description = stringResource(if (vm.recording) R.string.desc_record_stop else R.string.desc_record_start),
-                                enabled = vm.connected,
-                                size = 44.dp,
-                                container = if (vm.recording) Bad else PanelHi,
-                                onClick = { vm.toggleRecording() },
-                            )
-                            RoundButton(
-                                glyph = "♪",
-                                description = stringResource(if (vm.audioOn) R.string.desc_audio_off else R.string.desc_audio_on),
-                                size = 44.dp,
-                                content = if (vm.audioOn) Accent else TextLow,
-                                onClick = { vm.toggleAudio() },
-                            )
-                            RoundButton(
-                                glyph = "⟳",
-                                description = stringResource(R.string.desc_rotate),
-                                size = 44.dp,
-                                onClick = { vm.cycleRotation() },
-                            )
-                            RoundButton(
-                                glyph = "⚙",
-                                description = stringResource(R.string.desc_settings),
-                                size = 44.dp,
-                                onClick = onOpenSettings,
-                            )
-                        }
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(14.dp)
-                        ) {
-                            ZoomStepper(vm, compact = true)
-                            PtzPad(vm, compact = true)
-                        }
+                Row(
+                    modifier = Modifier
+                        .align(Alignment.TopStart)
+                        .fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                ) {
+                    StatusPill(vm)
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        GlassIconButton(
+                            icon = Icons.Rounded.ScreenRotation,
+                            description = stringResource(R.string.desc_rotate),
+                            onClick = { bump(); vm.cycleRotation() },
+                        )
+                        GlassIconButton(
+                            icon = Icons.Rounded.Settings,
+                            description = stringResource(R.string.desc_settings),
+                            onClick = { bump(); onOpenSettings() },
+                        )
                     }
-                    Text(
-                        text = vm.status,
-                        color = TextLow,
-                        style = MaterialTheme.typography.labelSmall,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.padding(top = 6.dp),
-                    )
                 }
+
+                LandscapeDock(
+                    vm = vm,
+                    prefs = prefs,
+                    surfaceReady = surfaceReady,
+                    onOpenSettings = onOpenSettings,
+                    bump = bump,
+                    modifier = Modifier
+                        .align(Alignment.BottomCenter)
+                        .widthIn(max = 720.dp),
+                )
             }
         }
     }
+}
+
+@Composable
+private fun LandscapeDock(
+    vm: CameraViewModel,
+    prefs: android.content.SharedPreferences,
+    surfaceReady: Boolean,
+    onOpenSettings: () -> Unit,
+    bump: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Surface(
+        modifier = modifier,
+        shape = MaterialTheme.shapes.extraLarge,
+        color = MaterialTheme.colorScheme.surface.copy(alpha = 0.84f),
+        border = BorderStroke(1.dp, Color.White.copy(alpha = 0.10f)),
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            YooIconButton(
+                icon = Icons.Rounded.PowerSettingsNew,
+                description = stringResource(if (vm.connected) R.string.action_disconnect else R.string.action_connect),
+                enabled = vm.connected || (vm.host.isNotBlank() && surfaceReady),
+                container = if (vm.connected)
+                    MaterialTheme.colorScheme.surfaceContainerHighest
+                else Accent,
+                content = if (vm.connected) TextHigh else OnAccent,
+                onClick = {
+                    bump()
+                    prefs.edit().putString("host", vm.host).putString("pass", vm.password).apply()
+                    vm.toggleConnection()
+                },
+            )
+            YooIconButton(
+                icon = if (vm.recording) Icons.Rounded.Stop else Icons.Rounded.FiberManualRecord,
+                description = stringResource(if (vm.recording) R.string.desc_record_stop else R.string.desc_record_start),
+                enabled = vm.connected,
+                container = if (vm.recording) Bad else MaterialTheme.colorScheme.surfaceContainerHighest,
+                content = if (vm.recording) Bg else Good,
+                onClick = { bump(); vm.toggleRecording() },
+            )
+            YooIconButton(
+                icon = if (vm.audioOn) Icons.Rounded.VolumeUp else Icons.Rounded.VolumeOff,
+                description = stringResource(if (vm.audioOn) R.string.desc_audio_off else R.string.desc_audio_on),
+                container = MaterialTheme.colorScheme.surfaceContainerHighest,
+                content = if (vm.audioOn) Accent else TextLow,
+                onClick = { bump(); vm.toggleAudio() },
+            )
+
+            HudDivider()
+
+            InlineZoom(vm, bump)
+            HudDivider()
+            InlinePtz(vm, bump)
+
+            HudDivider()
+            YooIconButton(
+                icon = Icons.Rounded.Settings,
+                description = stringResource(R.string.desc_settings),
+                container = Color.Transparent,
+                onClick = { bump(); onOpenSettings() },
+            )
+        }
+    }
+}
+
+@Composable
+private fun HudDivider() {
+    Box(
+        modifier = Modifier
+            .padding(horizontal = 4.dp)
+            .size(width = 1.dp, height = 26.dp)
+            .background(Color.White.copy(alpha = 0.12f)),
+    )
+}
+
+@Composable
+private fun InlineZoom(vm: CameraViewModel, bump: () -> Unit) {
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        YooIconButton(
+            icon = Icons.Rounded.Remove,
+            description = stringResource(R.string.desc_zoom_out),
+            enabled = vm.zoom > 1f,
+            size = 36.dp,
+            container = Color.Transparent,
+            onClick = { bump(); vm.zoomBy(-0.5f) },
+        )
+        Text(
+            text = "%.1fx".format(vm.zoom),
+            color = TextHigh,
+            style = MaterialTheme.typography.labelMedium,
+            textAlign = TextAlign.Center,
+            modifier = Modifier.width(44.dp),
+        )
+        YooIconButton(
+            icon = Icons.Rounded.Add,
+            description = stringResource(R.string.desc_zoom_in),
+            enabled = vm.zoom < 5f,
+            size = 36.dp,
+            container = Color.Transparent,
+            onClick = { bump(); vm.zoomBy(0.5f) },
+        )
+    }
+}
+
+@Composable
+private fun InlinePtz(vm: CameraViewModel, bump: () -> Unit) {
+    Row(horizontalArrangement = Arrangement.spacedBy(2.dp)) {
+        PtzArrow(Icons.Rounded.KeyboardArrowLeft, R.string.desc_ptz_left, vm, "LEFT", bump)
+        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            PtzArrow(Icons.Rounded.KeyboardArrowUp, R.string.desc_ptz_up, vm, "UP", bump)
+            PtzArrow(Icons.Rounded.KeyboardArrowDown, R.string.desc_ptz_down, vm, "DOWN", bump)
+        }
+        PtzArrow(Icons.Rounded.KeyboardArrowRight, R.string.desc_ptz_right, vm, "RIGHT", bump)
+    }
+}
+
+@Composable
+private fun PtzArrow(
+    icon: ImageVector,
+    descriptionRes: Int,
+    vm: CameraViewModel,
+    command: String,
+    bump: () -> Unit,
+) {
+    YooIconButton(
+        icon = icon,
+        description = stringResource(descriptionRes),
+        enabled = vm.connected,
+        size = 32.dp,
+        container = MaterialTheme.colorScheme.surfaceContainerHighest,
+        onClick = { bump(); vm.ptz(command) },
+    )
 }
 
 @Composable
@@ -249,18 +424,27 @@ private fun Header(vm: CameraViewModel, onOpenSettings: () -> Unit) {
         modifier = Modifier.fillMaxWidth(),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Text(
-            text = "YooFree",
-            color = TextHigh,
-            style = MaterialTheme.typography.titleLarge,
-        )
+        Column {
+            Text(
+                text = "YooFree",
+                color = TextHigh,
+                style = MaterialTheme.typography.titleLarge,
+                fontWeight = FontWeight.Bold,
+            )
+            Text(
+                text = stringResource(R.string.app_tagline),
+                color = TextLow,
+                style = MaterialTheme.typography.labelSmall,
+            )
+        }
         Spacer(Modifier.weight(1f))
         StatusPill(vm)
         Spacer(Modifier.width(8.dp))
-        RoundButton(
-            glyph = "⚙",
+        YooIconButton(
+            icon = Icons.Rounded.Settings,
             description = stringResource(R.string.desc_settings),
             size = 40.dp,
+            container = MaterialTheme.colorScheme.surfaceContainerHigh,
             onClick = onOpenSettings,
         )
     }
@@ -277,7 +461,7 @@ private fun StatusPill(vm: CameraViewModel) {
     Row(
         modifier = Modifier
             .clip(CircleShape)
-            .background(PanelHi)
+            .background(MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.9f))
             .padding(horizontal = 10.dp, vertical = 6.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(6.dp),
@@ -303,13 +487,16 @@ private fun StatusPill(vm: CameraViewModel) {
 private fun VideoSurface(
     vm: CameraViewModel,
     modifier: Modifier,
+    rounded: Boolean = true,
+    onSingleTap: (() -> Unit)? = null,
     onSurfaceReady: (Boolean) -> Unit,
 ) {
+    val shape = if (rounded) RoundedCornerShape(28.dp) else RectangleShape
     Box(
         modifier = modifier
-            .clip(RoundedCornerShape(28.dp))
+            .clip(shape)
             .background(Color.Black)
-            .border(1.dp, Color.White.copy(alpha = 0.06f), RoundedCornerShape(28.dp))
+            .border(1.dp, Color.White.copy(alpha = 0.06f), shape)
             .clipToBounds()
             .onSizeChanged { vm.viewW = it.width.toFloat(); vm.viewH = it.height.toFloat() }
             .pointerInput(vm) {
@@ -319,7 +506,8 @@ private fun VideoSurface(
             }
             .pointerInput(vm) {
                 detectTapGestures(
-                    onDoubleTap = { offset -> vm.onDoubleTap(offset.x, offset.y) }
+                    onTap = { onSingleTap?.invoke() },
+                    onDoubleTap = { offset -> vm.onDoubleTap(offset.x, offset.y) },
                 )
             },
         contentAlignment = Alignment.Center,
@@ -358,6 +546,86 @@ private fun VideoSurface(
                 }
             }
         )
+
+        if (!vm.connected) {
+            EmptyVideoHint()
+        } else {
+            LiveBadge(
+                Modifier
+                    .align(Alignment.TopStart)
+                    .padding(12.dp)
+            )
+        }
+        if (vm.zoom > 1.01f) {
+            GlassBadge(
+                text = "%.1fx".format(vm.zoom),
+                modifier = Modifier
+                    .align(Alignment.BottomEnd)
+                    .padding(12.dp),
+            )
+        }
+    }
+}
+
+@Composable
+private fun EmptyVideoHint() {
+    Column(
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        Icon(
+            imageVector = Icons.Rounded.Videocam,
+            contentDescription = null,
+            tint = Color.White.copy(alpha = 0.35f),
+            modifier = Modifier.size(44.dp),
+        )
+        Text(
+            text = stringResource(R.string.video_empty_title),
+            color = Color.White.copy(alpha = 0.7f),
+            style = MaterialTheme.typography.titleMedium,
+        )
+        Text(
+            text = stringResource(R.string.video_empty_body),
+            color = Color.White.copy(alpha = 0.4f),
+            style = MaterialTheme.typography.bodySmall,
+            textAlign = TextAlign.Center,
+        )
+    }
+}
+
+@Composable
+private fun LiveBadge(modifier: Modifier = Modifier) {
+    Row(
+        modifier = modifier
+            .clip(CircleShape)
+            .background(Color.Black.copy(alpha = 0.45f))
+            .padding(horizontal = 10.dp, vertical = 5.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
+        Box(Modifier.size(6.dp).background(Bad, CircleShape))
+        Text(
+            text = stringResource(R.string.live_badge),
+            color = Color.White,
+            style = MaterialTheme.typography.labelSmall,
+            fontWeight = FontWeight.SemiBold,
+        )
+    }
+}
+
+@Composable
+private fun GlassBadge(text: String, modifier: Modifier = Modifier) {
+    Surface(
+        modifier = modifier,
+        shape = CircleShape,
+        color = Color.Black.copy(alpha = 0.45f),
+    ) {
+        Text(
+            text = text,
+            color = Color.White,
+            style = MaterialTheme.typography.labelMedium,
+            modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
+        )
     }
 }
 
@@ -388,7 +656,7 @@ private fun ConnectArea(
                             imeAction = ImeAction.Next,
                         ),
                         textStyle = MaterialTheme.typography.bodyMedium,
-                        shape = RoundedCornerShape(16.dp),
+                        shape = MaterialTheme.shapes.large,
                         colors = OutlinedTextFieldDefaults.colors(
                             focusedBorderColor = Accent,
                             unfocusedBorderColor = Hairline,
@@ -402,13 +670,23 @@ private fun ConnectArea(
                     )
                     Button(
                         onClick = { vm.scanNetwork() },
-                        shape = RoundedCornerShape(16.dp),
+                        shape = CircleShape,
                         colors = ButtonDefaults.buttonColors(
-                            containerColor = PanelHi,
+                            containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
                             contentColor = TextHigh,
+                        ),
+                        contentPadding = androidx.compose.foundation.layout.PaddingValues(
+                            horizontal = 16.dp,
+                            vertical = 8.dp,
                         ),
                         modifier = Modifier.height(56.dp),
                     ) {
+                        Icon(
+                            imageVector = Icons.Rounded.Search,
+                            contentDescription = null,
+                            modifier = Modifier.size(18.dp),
+                        )
+                        Spacer(Modifier.width(6.dp))
                         Text(
                             text = stringResource(if (vm.scanning) R.string.action_stop_search else R.string.action_search),
                             style = MaterialTheme.typography.labelMedium,
@@ -428,7 +706,7 @@ private fun ConnectArea(
                         imeAction = ImeAction.Done,
                     ),
                     textStyle = MaterialTheme.typography.bodyMedium,
-                    shape = RoundedCornerShape(16.dp),
+                    shape = MaterialTheme.shapes.large,
                     colors = OutlinedTextFieldDefaults.colors(
                         focusedBorderColor = Accent,
                         unfocusedBorderColor = Hairline,
@@ -450,7 +728,7 @@ private fun ConnectArea(
                         vm.foundHosts.forEach { ip ->
                             OutlinedButton(
                                 onClick = { vm.host = ip },
-                                shape = RoundedCornerShape(14.dp),
+                                shape = CircleShape,
                                 modifier = Modifier.fillMaxWidth(),
                             ) {
                                 Text(
@@ -473,38 +751,28 @@ private fun ConnectButton(
     vm: CameraViewModel,
     prefs: android.content.SharedPreferences,
     surfaceReady: Boolean,
-    compact: Boolean = false,
 ) {
-    if (compact) {
-        RoundButton(
-            glyph = if (vm.connected) "⏻" else "▶",
-            description = stringResource(if (vm.connected) R.string.action_disconnect else R.string.action_connect),
-            enabled = vm.connected || (vm.host.isNotBlank() && surfaceReady),
-            size = 44.dp,
-            container = if (vm.connected) PanelHi else Accent,
-            content = if (vm.connected) TextHigh else OnAccent,
-            onClick = {
-                prefs.edit().putString("host", vm.host).putString("pass", vm.password).apply()
-                vm.toggleConnection()
-            },
-        )
-        return
-    }
     Button(
         onClick = {
             prefs.edit().putString("host", vm.host).putString("pass", vm.password).apply()
             vm.toggleConnection()
         },
         enabled = vm.connected || (vm.host.isNotBlank() && surfaceReady),
-        shape = RoundedCornerShape(18.dp),
+        shape = CircleShape,
         colors = ButtonDefaults.buttonColors(
             containerColor = Accent,
             contentColor = OnAccent,
-            disabledContainerColor = PanelHi,
+            disabledContainerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
             disabledContentColor = TextLow,
         ),
         modifier = Modifier.fillMaxWidth().height(52.dp),
     ) {
+        Icon(
+            imageVector = Icons.Rounded.PowerSettingsNew,
+            contentDescription = null,
+            modifier = Modifier.size(18.dp),
+        )
+        Spacer(Modifier.width(8.dp))
         Text(
             text = stringResource(if (vm.connected) R.string.action_disconnect else R.string.action_connect),
             style = MaterialTheme.typography.titleMedium,
@@ -513,10 +781,10 @@ private fun ConnectButton(
 }
 
 @Composable
-private fun ControlCard(vm: CameraViewModel) {
+private fun ControlDock(vm: CameraViewModel) {
     Surface(
         shape = MaterialTheme.shapes.extraLarge,
-        color = Panel,
+        color = MaterialTheme.colorScheme.surfaceContainer,
         modifier = Modifier.fillMaxWidth(),
     ) {
         Row(
@@ -530,27 +798,29 @@ private fun ControlCard(vm: CameraViewModel) {
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                RoundButton(
-                    glyph = if (vm.recording) "■" else "●",
+                YooIconButton(
+                    icon = if (vm.recording) Icons.Rounded.Stop else Icons.Rounded.FiberManualRecord,
                     description = stringResource(if (vm.recording) R.string.desc_record_stop else R.string.desc_record_start),
                     enabled = vm.connected,
                     size = 52.dp,
-                    container = if (vm.recording) Bad else PanelHi,
+                    container = if (vm.recording) Bad else MaterialTheme.colorScheme.surfaceContainerHighest,
                     content = if (vm.recording) Bg else Good,
                     onClick = { vm.toggleRecording() },
                 )
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    RoundButton(
-                        glyph = "♪",
+                    YooIconButton(
+                        icon = if (vm.audioOn) Icons.Rounded.VolumeUp else Icons.Rounded.VolumeOff,
                         description = stringResource(if (vm.audioOn) R.string.desc_audio_off else R.string.desc_audio_on),
                         size = 44.dp,
+                        container = MaterialTheme.colorScheme.surfaceContainerHighest,
                         content = if (vm.audioOn) Accent else TextLow,
                         onClick = { vm.toggleAudio() },
                     )
-                    RoundButton(
-                        glyph = "⟳",
+                    YooIconButton(
+                        icon = Icons.Rounded.ScreenRotation,
                         description = stringResource(R.string.desc_rotate),
                         size = 44.dp,
+                        container = MaterialTheme.colorScheme.surfaceContainerHighest,
                         onClick = { vm.cycleRotation() },
                     )
                 }
@@ -566,11 +836,12 @@ private fun ZoomStepper(vm: CameraViewModel, compact: Boolean) {
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(6.dp),
     ) {
-        RoundButton(
-            glyph = "+",
+        YooIconButton(
+            icon = Icons.Rounded.Add,
             description = stringResource(R.string.desc_zoom_in),
             enabled = vm.zoom < 5f,
             size = size,
+            container = MaterialTheme.colorScheme.surfaceContainerHighest,
             onClick = { vm.zoomBy(0.5f) },
         )
         Text(
@@ -578,13 +849,14 @@ private fun ZoomStepper(vm: CameraViewModel, compact: Boolean) {
             color = TextLow,
             style = MaterialTheme.typography.labelSmall,
             modifier = Modifier.width(44.dp),
-            textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+            textAlign = TextAlign.Center,
         )
-        RoundButton(
-            glyph = "−",
+        YooIconButton(
+            icon = Icons.Rounded.Remove,
             description = stringResource(R.string.desc_zoom_out),
             enabled = vm.zoom > 1f,
             size = size,
+            container = MaterialTheme.colorScheme.surfaceContainerHighest,
             onClick = { vm.zoomBy(-0.5f) },
         )
     }
@@ -592,50 +864,55 @@ private fun ZoomStepper(vm: CameraViewModel, compact: Boolean) {
 
 @Composable
 private fun PtzPad(vm: CameraViewModel, compact: Boolean) {
-    val size = if (compact) 40.dp else 48.dp
+    val size = if (compact) 40.dp else 44.dp
     Column(horizontalAlignment = Alignment.CenterHorizontally) {
-        RoundButton(
-            glyph = "↑",
+        YooIconButton(
+            icon = Icons.Rounded.KeyboardArrowUp,
             description = stringResource(R.string.desc_ptz_up),
             enabled = vm.connected,
             size = size,
+            container = MaterialTheme.colorScheme.surfaceContainerHighest,
             onClick = { vm.ptz("UP") },
         )
         Spacer(Modifier.height(if (compact) 2.dp else 4.dp))
         Row(horizontalArrangement = Arrangement.spacedBy(if (compact) 2.dp else 4.dp)) {
-            RoundButton(
-                glyph = "←",
+            YooIconButton(
+                icon = Icons.Rounded.KeyboardArrowLeft,
                 description = stringResource(R.string.desc_ptz_left),
                 enabled = vm.connected,
                 size = size,
+                container = MaterialTheme.colorScheme.surfaceContainerHighest,
                 onClick = { vm.ptz("LEFT") },
             )
-            RoundButton(
-                glyph = "↓",
+            YooIconButton(
+                icon = Icons.Rounded.KeyboardArrowDown,
                 description = stringResource(R.string.desc_ptz_down),
                 enabled = vm.connected,
                 size = size,
+                container = MaterialTheme.colorScheme.surfaceContainerHighest,
                 onClick = { vm.ptz("DOWN") },
             )
-            RoundButton(
-                glyph = "→",
+            YooIconButton(
+                icon = Icons.Rounded.KeyboardArrowRight,
                 description = stringResource(R.string.desc_ptz_right),
                 enabled = vm.connected,
                 size = size,
+                container = MaterialTheme.colorScheme.surfaceContainerHighest,
                 onClick = { vm.ptz("RIGHT") },
             )
         }
     }
 }
 
+/** Botao circular de icone; usa cores tonais do tema, sem sombra. */
 @Composable
-private fun RoundButton(
-    glyph: String,
+private fun YooIconButton(
+    icon: ImageVector,
     description: String,
     onClick: () -> Unit,
     enabled: Boolean = true,
-    size: Dp = 52.dp,
-    container: Color = PanelHi,
+    size: Dp = 44.dp,
+    container: Color = MaterialTheme.colorScheme.surfaceContainerHighest,
     content: Color = TextHigh,
 ) {
     Box(
@@ -643,22 +920,44 @@ private fun RoundButton(
             .size(size)
             .clip(CircleShape)
             .background(container)
-            .clickable(
-                enabled = enabled,
-                role = Role.Button,
-                onClickLabel = description,
-                onClick = onClick,
-            )
-            .semantics { contentDescription = description }
             .alpha(if (enabled) 1f else 0.35f),
         contentAlignment = Alignment.Center,
     ) {
-        Text(
-            text = glyph,
-            color = content,
-            fontSize = 19.sp,
-            fontWeight = FontWeight.Medium,
-        )
+        IconButton(
+            onClick = onClick,
+            enabled = enabled,
+            modifier = Modifier.size(size),
+        ) {
+            Icon(
+                imageVector = icon,
+                contentDescription = description,
+                tint = content,
+                modifier = Modifier.size((size.value * 0.46f).dp),
+            )
+        }
+    }
+}
+
+/** Botao de vidro para o HUD sobre o video. */
+@Composable
+private fun GlassIconButton(
+    icon: ImageVector,
+    description: String,
+    onClick: () -> Unit,
+) {
+    Surface(
+        shape = CircleShape,
+        color = Color.Black.copy(alpha = 0.40f),
+        border = BorderStroke(1.dp, Color.White.copy(alpha = 0.10f)),
+    ) {
+        IconButton(onClick = onClick, modifier = Modifier.size(44.dp)) {
+            Icon(
+                imageVector = icon,
+                contentDescription = description,
+                tint = Color.White,
+                modifier = Modifier.size(22.dp),
+            )
+        }
     }
 }
 
@@ -698,12 +997,13 @@ private fun SettingsSheet(
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
-        containerColor = Panel,
+        containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
         contentColor = TextHigh,
     ) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
+                .widthIn(max = 640.dp)
                 .verticalScroll(rememberScrollState())
                 .padding(horizontal = 20.dp)
                 .padding(bottom = 24.dp),
@@ -725,9 +1025,21 @@ private fun SettingsSheet(
                             onThemeMode(mode)
                         },
                         label = { Text(stringResource(mode.labelRes)) },
+                        leadingIcon = {
+                            Icon(
+                                imageVector = when (mode) {
+                                    ThemeMode.System -> Icons.Rounded.BrightnessAuto
+                                    ThemeMode.Light -> Icons.Rounded.LightMode
+                                    ThemeMode.Dark -> Icons.Rounded.DarkMode
+                                },
+                                contentDescription = null,
+                                modifier = Modifier.size(18.dp),
+                            )
+                        },
                         colors = FilterChipDefaults.filterChipColors(
                             selectedContainerColor = Accent,
                             selectedLabelColor = OnAccent,
+                            selectedLeadingIconColor = OnAccent,
                             labelColor = TextHigh,
                         ),
                     )
@@ -763,13 +1075,19 @@ private fun SettingsSheet(
                 color = TextLow,
                 style = MaterialTheme.typography.bodySmall,
             )
-            Image(
-                painter = painterResource(R.drawable.pix_qrcode),
-                contentDescription = stringResource(R.string.pix_qr_desc),
-                modifier = Modifier
-                    .align(Alignment.CenterHorizontally)
-                    .size(160.dp),
-            )
+            Surface(
+                shape = MaterialTheme.shapes.medium,
+                color = Color.White,
+                modifier = Modifier.align(Alignment.CenterHorizontally),
+            ) {
+                Image(
+                    painter = painterResource(R.drawable.pix_qrcode),
+                    contentDescription = stringResource(R.string.pix_qr_desc),
+                    modifier = Modifier
+                        .padding(12.dp)
+                        .size(160.dp),
+                )
+            }
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -790,7 +1108,7 @@ private fun SettingsSheet(
                             context, context.getString(R.string.pix_copied), Toast.LENGTH_SHORT
                         ).show()
                     },
-                    shape = RoundedCornerShape(12.dp),
+                    shape = CircleShape,
                 ) { Text(stringResource(R.string.action_copy), style = MaterialTheme.typography.labelMedium) }
             }
             OutlinedButton(
@@ -801,7 +1119,7 @@ private fun SettingsSheet(
                         )
                     }
                 },
-                shape = RoundedCornerShape(12.dp),
+                shape = CircleShape,
                 modifier = Modifier.fillMaxWidth(),
             ) { Text(stringResource(R.string.support_kofi)) }
 
@@ -852,7 +1170,7 @@ private fun SettingsSheet(
                         Toast.makeText(context, context.getString(R.string.toast_no_browser), Toast.LENGTH_SHORT).show()
                     }
                 },
-                shape = RoundedCornerShape(12.dp),
+                shape = CircleShape,
                 modifier = Modifier.fillMaxWidth(),
             ) { Text(stringResource(R.string.action_send_report)) }
 

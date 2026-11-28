@@ -1,6 +1,12 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">YooFree</string>
+    <string name="app_tagline">Local camera · no cloud</string>
+
+    <!-- Video area -->
+    <string name="video_empty_title">No camera connected</string>
+    <string name="video_empty_body">Enter the camera IP below and tap Connect.</string>
+    <string name="live_badge">LIVE</string>
 
     <!-- Connection status -->
     <string name="status_stopped">Stopped</string>
