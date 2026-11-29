@@ -23,10 +23,10 @@ sem telemetria**. Só você e a sua câmera.
 🌐 **Site oficial:** https://yoofree.qd.je/
 
 <p align="center">
-  <img src="site/assets/shots/promo-1.png" width="23%" alt="Vídeo 1080p direto da câmera">
-  <img src="site/assets/shots/promo-2.png" width="23%" alt="Zoom digital de 1x a 5x">
-  <img src="site/assets/shots/promo-3.png" width="23%" alt="Gravação local ilimitada">
-  <img src="site/assets/shots/promo-4.png" width="23%" alt="Sem nuvem, sem conta, sem anúncio">
+  <img src="site/assets/shots/promo-1.jpg" width="23%" alt="Vídeo 1080p direto da câmera">
+  <img src="site/assets/shots/promo-2.jpg" width="23%" alt="Tela cheia no modo paisagem com HUD auto-oculto">
+  <img src="site/assets/shots/promo-3.jpg" width="23%" alt="Gravação local ilimitada">
+  <img src="site/assets/shots/promo-4.jpg" width="23%" alt="Sem nuvem, sem conta, sem anúncio">
 </p>
 
 ---

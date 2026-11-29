@@ -4,16 +4,19 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>YooFree — sua câmera Yoosee, sem nuvem</title>
-<meta name="description" content="App Android aberto, sem anúncios e sem nuvem para câmeras Yoosee/GW.">
+<meta name="description" content="App aberto, sem anúncios e sem nuvem para câmeras Yoosee/GW: Android 7+ e Linux x86_64. Vídeo 1080p, áudio, PTZ, zoom e gravação direto da rede local.">
 <link rel="canonical" href="https://yoofree.qd.je/">
 <meta property="og:type" content="website">
 <meta property="og:url" content="https://yoofree.qd.je/">
 <meta property="og:title" content="YooFree — sua câmera Yoosee, sem nuvem">
-<meta property="og:description" content="App Android aberto, sem anúncios e sem nuvem para câmeras Yoosee/GW.">
-<meta property="og:image" content="https://yoofree.qd.je/assets/icon.svg">
-<meta name="twitter:card" content="summary">
+<meta property="og:description" content="Android e Linux. Vídeo 1080p, PTZ, zoom e gravação direto da rede local — sem conta, sem anúncio, sem telemetria.">
+<meta property="og:image" content="https://yoofree.qd.je/assets/shots/promo-1.jpg">
+<meta name="twitter:card" content="summary_large_image">
 <meta name="google-site-verification" content="Txkq8UIUNgKTGXsj2JBfvyD6CUwXYbXvgUuVLLDFzaQ" />
+<meta name="theme-color" content="#0b0a10">
 <link rel="icon" href="assets/icon.svg" type="image/svg+xml">
+<link rel="preload" href="assets/fonts/space-grotesk-latin.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="assets/fonts/public-sans-latin.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="assets/style.css">
 <script type="application/ld+json">
 {
@@ -22,9 +25,10 @@
   "name": "YooFree",
   "url": "https://yoofree.qd.je/",
   "downloadUrl": "https://github.com/Wennington123/YooFree/releases/latest",
-  "operatingSystem": "Android 7+",
+  "operatingSystem": "Android 7+, Linux",
   "applicationCategory": "MultimediaApplication",
-  "description": "App Android aberto, sem anúncios e sem nuvem para câmeras Yoosee/GW. Vídeo, PTZ, zoom, som e gravação direto da rede local.",
+  "softwareVersion": "1.0.13",
+  "description": "Cliente aberto para câmeras Yoosee/GW (Gwell) no Android e Linux. Vídeo HEVC 1080p, áudio, PTZ, zoom e gravação local, direto da rede — sem nuvem, conta ou telemetria.",
   "offers": { "@type": "Offer", "price": "0", "priceCurrency": "BRL" },
   "license": "https://www.gnu.org/licenses/gpl-3.0.html",
   "sameAs": "https://github.com/Wennington123/YooFree"
@@ -32,149 +36,400 @@
 </script>
 </head>
 <body>
+<a class="skip" href="#conteudo">Pular para o conteúdo</a>
 
-<header class="hero">
-  <img src="assets/icon.svg" alt="Ícone do YooFree: uma câmera com lente violeta">
-  <h1>YooFree</h1>
-  <p class="tagline">Sua câmera Yoosee/GW direto na rede local — <strong>sem nuvem, sem conta, sem anúncios</strong>. Aberto e auditável.</p>
-  <div class="badges">
-    <span class="badge"><b>GPL-3.0</b> livre</span>
-    <span class="badge"><b>Android</b> 7+</span>
-    <span class="badge"><b>Sem</b> telemetria</span>
-  </div>
-  <div class="cta">
-    <a class="btn primary" href="https://github.com/Wennington123/YooFree/releases/download/android-latest/YooFree.apk">Baixar</a>
-    <a class="btn ghost" href="https://github.com/Wennington123/YooFree">Ver no GitHub</a>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true" focusable="false">
+  <symbol id="i-video" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
+    <rect x="2.5" y="6" width="13" height="12" rx="3"/><path d="M15.5 10.5 21 8v8l-5.5-2.5"/>
+  </symbol>
+  <symbol id="i-move" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M12 3v18M3 12h18"/><path d="m9 6 3-3 3 3M9 18l3 3 3-3M6 9l-3 3 3 3M18 9l3 3-3 3"/>
+  </symbol>
+  <symbol id="i-zoom" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
+    <circle cx="10.5" cy="10.5" r="6.5"/><path d="m20 20-4.8-4.8M10.5 7.5v6M7.5 10.5h6"/>
+  </symbol>
+  <symbol id="i-audio" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M4 9.5h3.5L12 5.5v13L7.5 14.5H4z"/><path d="M16 9a4 4 0 0 1 0 6M18.5 6.5a7.5 7.5 0 0 1 0 11"/>
+  </symbol>
+  <symbol id="i-record" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
+    <rect x="3" y="5" width="18" height="14" rx="3"/><circle cx="12" cy="12" r="3.2" fill="currentColor" stroke="none"/>
+  </symbol>
+  <symbol id="i-radar" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
+    <circle cx="12" cy="12" r="2"/><path d="M16.2 7.8a6 6 0 0 1 0 8.4M7.8 16.2a6 6 0 0 1 0-8.4M19 5a10 10 0 0 1 0 14M5 19A10 10 0 0 1 5 5"/>
+  </symbol>
+  <symbol id="i-android" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M6 10.5h12v6a3 3 0 0 1-3 3H9a3 3 0 0 1-3-3z"/><path d="M8.5 10.5 7 6.5M15.5 10.5 17 6.5"/><circle cx="9.8" cy="14.2" r=".9" fill="currentColor" stroke="none"/><circle cx="14.2" cy="14.2" r=".9" fill="currentColor" stroke="none"/>
+  </symbol>
+  <symbol id="i-linux" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
+    <rect x="2.5" y="4" width="19" height="13" rx="2.5"/><path d="m7 9 3 2.5L7 14M12.5 14h4.5"/>
+  </symbol>
+  <symbol id="i-download" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M12 3v12M7.5 10.5 12 15l4.5-4.5M4 20h16"/>
+  </symbol>
+  <symbol id="i-github" viewBox="0 0 24 24" fill="currentColor">
+    <path d="M12 .5a11.5 11.5 0 0 0-3.63 22.4c.57.1.78-.25.78-.55v-2.1c-3.2.7-3.88-1.36-3.88-1.36-.52-1.33-1.28-1.68-1.28-1.68-1.05-.72.08-.7.08-.7 1.16.08 1.77 1.2 1.77 1.2 1.03 1.76 2.7 1.25 3.36.96.1-.75.4-1.25.73-1.54-2.55-.3-5.23-1.28-5.23-5.7 0-1.26.45-2.29 1.19-3.1-.12-.3-.52-1.47.11-3.06 0 0 .97-.31 3.18 1.18a11 11 0 0 1 5.8 0c2.2-1.5 3.17-1.18 3.17-1.18.63 1.6.23 2.77.12 3.06.74.81 1.18 1.84 1.18 3.1 0 4.43-2.68 5.39-5.24 5.68.41.36.78 1.06.78 2.14v3.17c0 .3.2.66.79.55A11.5 11.5 0 0 0 12 .5"/>
+  </symbol>
+  <symbol id="i-cloud-off" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M3 3l18 18"/><path d="M6.5 18a4 4 0 0 1-.4-8A6 6 0 0 1 17 8.5a3.5 3.5 0 0 1 2.8 5.6"/>
+  </symbol>
+  <symbol id="i-user-off" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
+    <circle cx="12" cy="8" r="3.6"/><path d="M4.5 20a7.5 7.5 0 0 1 11.3-6.5M3 3l18 18"/>
+  </symbol>
+  <symbol id="i-lock" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
+    <rect x="4.5" y="10" width="15" height="10" rx="2.5"/><path d="M8 10V7.5a4 4 0 0 1 8 0V10"/>
+  </symbol>
+  <symbol id="i-check" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+    <path d="m4.5 12.5 5 5 10-11"/>
+  </symbol>
+  <symbol id="i-arrow-right" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M4 12h15M14 7l5 5-5 5"/>
+  </symbol>
+</svg>
+
+<header class="site-head">
+  <div class="wrap">
+    <a class="brand" href="/">
+      <img src="assets/icon.svg" alt="" width="28" height="28">
+      YooFree
+    </a>
+    <nav aria-label="Seções">
+      <a href="#plataformas">Plataformas</a>
+      <a href="#recursos">Recursos</a>
+      <a href="#capturas">Capturas</a>
+      <a href="#baixar">Baixar</a>
+      <a href="#apoiar">Apoiar</a>
+    </nav>
+    <div class="head-actions">
+      <a class="btn ghost small" href="https://github.com/Wennington123/YooFree">
+        <svg aria-hidden="true"><use href="#i-github"/></svg>
+        GitHub
+      </a>
+    </div>
   </div>
 </header>
 
-<div class="wrap">
+<main id="conteudo">
 
-  <section aria-labelledby="recursos">
-    <h2 id="recursos">O que ele faz</h2>
-    <p class="sub">Um app só para o essencial — e nada que você não pediu.</p>
-    <div class="grid">
-      <div class="card"><div class="icon" aria-hidden="true">📹</div><h3>Vídeo ao vivo</h3><p>HEVC/H.265 1080p direto da câmera, na sua rede.</p></div>
-      <div class="card"><div class="icon" aria-hidden="true">🕹️</div><h3>PTZ</h3><p>Setas para mover, com modo paisagem e HUD que esconde ao tocar.</p></div>
-      <div class="card"><div class="icon" aria-hidden="true">🔍</div><h3>Zoom</h3><p>Botões ou dois dedos no vídeo, de 1x a 5x.</p></div>
-      <div class="card"><div class="icon" aria-hidden="true">🔊</div><h3>Som</h3><p>Áudio G.711 da câmera, com botão para ligar e desligar.</p></div>
-      <div class="card"><div class="icon" aria-hidden="true">🎥</div><h3>Gravação local</h3><p>MP4 sem re-encode, direto no aparelho.</p></div>
-      <div class="card"><div class="icon" aria-hidden="true">📡</div><h3>Busca na rede</h3><p>Encontra a câmera sozinho, sem caçar IP no roteador.</p></div>
-    </div>
-  </section>
-
-  <section aria-labelledby="prints">
-    <h2 id="prints">Prints</h2>
-    <p class="sub">Direto do app, rodando com um stream de demonstração.</p>
-    <div class="shots">
-      <img src="assets/shots/promo-1.png" alt="Vídeo 1080p direto da câmera" loading="lazy">
-      <img src="assets/shots/promo-2.png" alt="Zoom digital de 1x a 5x" loading="lazy">
-      <img src="assets/shots/promo-3.png" alt="Gravação local ilimitada" loading="lazy">
-      <img src="assets/shots/promo-4.png" alt="Sem nuvem, sem conta, sem anúncio" loading="lazy">
-    </div>
-  </section>
-
-  <section aria-labelledby="baixar">
-    <h2 id="baixar">Baixar</h2>
-    <p class="sub">Android 7 ou mais novo. Todas as fontes servem o mesmo APK assinado — escolha a sua.</p>
-    <div class="stores">
-      <a class="store" href="https://github.com/Wennington123/YooFree/releases/download/android-latest/YooFree.apk">
-        <img src="assets/store-github.svg" alt="Logo do GitHub">
-        <div><h3>APK direto (Releases)</h3><p>Última versão assinada, sem intermediário.</p></div>
-      </a>
-      <a class="store" href="https://zapstore.dev/apps/br.yoofree.app">
-        <img src="assets/store-zapstore.svg" alt="Logo do Zapstore">
-        <div><h3>Zapstore</h3><p>Catálogo Nostr, com atualização automática.</p></div>
-      </a>
-      <a class="store soon" href="https://f-droid.org" aria-disabled="true">
-        <img src="assets/store-fdroid.svg" alt="Logo do F-Droid">
-        <div><h3>F-Droid</h3><p>Em revisão (MR !54850).</p></div>
-      </a>
-      <a class="store soon" href="https://www.openapk.net" aria-disabled="true">
-        <img src="assets/store-openapk.svg" alt="Logo da OpenAPK">
-        <div><h3>OpenAPK</h3><p>Submissão em aprovação.</p></div>
-      </a>
-      <a class="store" href="https://github-store.org/app?repo=Wennington123/YooFree">
-        <img src="assets/store-komi.png" alt="Logo do Komi Store">
-        <div><h3>Komi Store</h3><p>Abre o <strong>YooFree</strong> direto no app — indexa releases do GitHub.</p></div>
-      </a>
-      <a class="store" href="https://repostore.in/">
-        <img src="assets/store-github.svg" alt="Símbolo de repositório">
-        <div><h3>RepoStore</h3><p>Descoberta automática — o YooFree já aparece na busca.</p></div>
-      </a>
-      <a class="store" href="obtainium://app/%7B%22id%22%3A%22br.yoofree.app%22%2C%22url%22%3A%22https%3A%2F%2Fgithub.com%2FWennington123%2FYooFree%22%2C%22author%22%3A%22Wennington123%22%2C%22name%22%3A%22YooFree%22%7D">
-        <img src="assets/store-github.svg" alt="Símbolo do Obtainium">
-        <div><h3>Obtainium</h3><p>Abre o app e adiciona o repositório num toque (precisa do Obtainium instalado).</p></div>
-      </a>
-    </div>
-    <div class="card" style="margin-top:18px">
-      <h3>Instalação</h3>
-      <ol>
-        <li>Baixe pelo botão acima (ou pela loja que preferir).</li>
-        <li>Autorize a instalação de fontes desconhecidas, se o Android pedir.</li>
-        <li>Toque em <strong>Buscar</strong> e conecte.</li>
-        <li>Pronto: vídeo, PTZ, zoom, som e gravação, tudo na sua rede.</li>
-      </ol>
-      <p class="sub">Também funciona com <a href="https://github.com/ImranR98/Obtainium">Obtainium</a> apontando pro repositório, e com clientes F-Droid (Neo-Store, Droid-ify) quando a entrada aprovar.</p>
-    </div>
-  </section>
-
-  <section aria-labelledby="privacidade">
-    <h2 id="privacidade">Privacidade de verdade</h2>
-    <div class="grid">
-      <div class="card"><h3>Sem nuvem</h3><p>A conexão é direta: <code>IP:554</code>. Nada sai da sua rede.</p></div>
-      <div class="card"><h3>Sem conta</h3><p>Não precisa de login, e-mail ou número.</p></div>
-      <div class="card"><h3>Dica de segurança</h3><p>Bloqueie a internet da câmera no roteador. Ela só precisa da sua rede.</p></div>
-    </div>
-    <p class="sub" style="margin-top:18px"><a href="privacidade.html">Ler a política de privacidade completa →</a></p>
-  </section>
-
-  <section aria-labelledby="roadmap">
-    <h2 id="roadmap">No radar</h2>
-    <p class="sub">O que está feito e o que vem por aí — sugestões nas <a href="https://github.com/Wennington123/YooFree/issues">issues</a>.</p>
-    <ul class="roadmap">
-      <li class="done">✔ Som da câmera (G.711), zoom por gesto e busca automática</li>
-      <li>🏃 Eventos de movimento via ONVIF (precisa de captura em hardware)</li>
-      <li>🕹️ PTZ pelo protocolo nativo das câmeras (DVRIP), como os apps oficiais</li>
-      <li>🌐 Acesso remoto: estudo concluído — VPN é a rota confiável hoje</li>
-      <li>🎛️ Inverter direções quando a câmera está montada de cabeça pra baixo</li>
-    </ul>
-  </section>
-
-  <section aria-labelledby="apoiar">
-    <h2 id="apoiar">Apoiar o projeto</h2>
-    <p class="sub">É gratuito e sem anúncio. Se ajudou, um café é bem-vindo.</p>
-    <div class="donate">
-      <img src="assets/pix-qrcode.png" alt="QR Code Pix para apoiar o desenvolvimento">
+  <section class="hero" aria-labelledby="hero-title">
+    <div class="wrap hero-grid">
       <div>
-        <p><strong>Pix</strong> · valor livre · chave aleatória</p>
-        <div class="copy">00020126360014br.gov.bcb.pix01228eb4ec02-4a67-42b1-b3dc-6243efcd426a5204000053039865802BR5922YooFree62070503***6304</div>
-        <p style="color:var(--muted);font-size:13px;margin-top:10px">Também aceita cartão e PayPal:</p>
-        <p style="margin-top:8px">
-          <a class="btn ghost" href="https://ko-fi.com/wenningtondaquino">
-            <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
-              <path fill="#FF5E5B" d="M11.351 2.715c-2.7 0-4.986.025-6.83.26C2.078 3.285 0 5.154 0 8.61c0 3.506.182 6.13 1.585 8.493 1.584 2.701 4.233 4.182 7.662 4.182h.83c4.209 0 6.494-2.234 7.637-4a9.5 9.5 0 0 0 1.091-2.338C21.792 14.688 24 12.22 24 9.208v-.415c0-3.247-2.13-5.507-5.792-5.87-1.558-.156-2.65-.208-6.857-.208m0 1.947c4.208 0 5.09.052 6.571.182 2.624.311 4.13 1.584 4.13 4v.39c0 2.156-1.792 3.844-3.87 3.844h-.935l-.156.649c-.208 1.013-.597 1.818-1.039 2.546-.909 1.428-2.545 3.064-5.922 3.064h-.805c-2.571 0-4.831-.883-6.078-3.195-1.09-2-1.298-4.155-1.298-7.506 0-2.181.857-3.402 3.012-3.714 1.533-.233 3.559-.26 6.39-.26m6.547 2.287c-.416 0-.65.234-.65.546v2.935c0 .311.234.545.65.545 1.324 0 2.051-.754 2.051-2s-.727-2.026-2.052-2.026m-10.39.182c-1.818 0-3.013 1.48-3.013 3.142 0 1.533.858 2.857 1.949 3.897.727.701 1.87 1.429 2.649 1.896a1.47 1.47 0 0 0 1.507 0c.78-.467 1.922-1.195 2.623-1.896 1.117-1.039 1.974-2.364 1.974-3.897 0-1.662-1.247-3.142-3.039-3.142-1.065 0-1.792.545-2.338 1.298-.493-.753-1.246-1.298-2.312-1.298"/>
-            </svg>
-            Apoiar no Ko-fi
+        <p class="kicker">Câmera IP · rede local · GPL-3.0</p>
+        <h1 id="hero-title">Sua câmera. Sua rede. <em>Sem nuvem.</em></h1>
+        <p class="tagline">O YooFree fala direto com câmeras <strong>Yoosee/GW</strong>: vídeo HEVC 1080p,
+          áudio, PTZ, zoom e gravação. Sem conta, sem anúncio, sem telemetria.</p>
+        <div class="cta">
+          <a class="btn primary" href="https://github.com/Wennington123/YooFree/releases/download/android-latest/YooFree.apk">
+            <svg aria-hidden="true"><use href="#i-download"/></svg>
+            Baixar para Android
           </a>
-        </p>
+          <a class="btn ghost" href="https://github.com/Wennington123/YooFree/releases/download/desktop-latest/YooFree-x86_64.AppImage">
+            <svg aria-hidden="true"><use href="#i-linux"/></svg>
+            Baixar para Linux
+          </a>
+        </div>
+        <ul class="hero-meta">
+          <li>Android 7+</li>
+          <li>Linux x86_64</li>
+          <li>APK 1,6 MB · AppImage 117 MB</li>
+          <li>Português e inglês</li>
+        </ul>
+      </div>
+
+      <figure class="live" aria-label="Prévia do vídeo ao vivo no app">
+        <div class="live-bar">
+          <span class="dot">AO VIVO</span>
+          <span>192.168.1.2 · RTSP 554</span>
+        </div>
+        <img src="assets/live-frame.jpg" width="1200" height="675"
+             alt="Vídeo HEVC em tela cheia no modo paisagem, com o HUD do app sobreposto">
+        <figcaption class="live-foot">
+          <span class="chip live-chip">HEVC 1080p</span>
+          <span class="chip">G.711</span>
+          <span class="chip">LAN direta</span>
+          <span class="chip">sem upload</span>
+        </figcaption>
+      </figure>
+    </div>
+  </section>
+
+  <section id="plataformas" aria-labelledby="plataformas-h">
+    <div class="wrap">
+      <div class="section-head">
+        <h2 id="plataformas-h">O mesmo app no celular e no computador</h2>
+        <p class="sub">O Android é o mais maduro; o Linux roda o mesmo protocolo em um AppImage
+          autocontido. Windows está em desenvolvimento.</p>
+      </div>
+      <div class="platforms">
+        <article class="platform">
+          <div class="platform-top">
+            <span class="platform-icon"><svg aria-hidden="true"><use href="#i-android"/></svg></span>
+            <div>
+              <h3>Android</h3>
+              <p class="meta">7.0+ · APK · F-Droid</p>
+            </div>
+          </div>
+          <p>Vídeo, som, PTZ, zoom por gesto, gravação local e modo paisagem com HUD
+            que some sozinho. Busca a câmera na rede sem você caçar IP.</p>
+          <ul>
+            <li>Interface Material 3, tema claro e escuro</li>
+            <li>Zoom de 1x a 5x com dois dedos</li>
+            <li>Grava MP4 sem re-encode no aparelho</li>
+          </ul>
+          <div class="actions">
+            <a class="btn primary" href="https://github.com/Wennington123/YooFree/releases/download/android-latest/YooFree.apk">
+              <svg aria-hidden="true"><use href="#i-download"/></svg> Baixar APK
+            </a>
+            <a class="text-link" href="#baixar">Todas as lojas <span aria-hidden="true">↓</span></a>
+          </div>
+        </article>
+
+        <article class="platform">
+          <div class="platform-top">
+            <span class="platform-icon"><svg aria-hidden="true"><use href="#i-linux"/></svg></span>
+            <div>
+              <h3>Linux</h3>
+              <p class="meta">x86_64 · AppImage · 0.2.1</p>
+            </div>
+          </div>
+          <p>Um arquivo, sem root. Já traz Python, PySide6 e FFmpeg — não depende do
+            GStreamer da distro. IP e senha digitados na janela.</p>
+          <ul>
+            <li>PTZ, zoom 1x–5x, girar e gravar</li>
+            <li>Senha RTSP (Digest), keepalive e reconexão</li>
+            <li>Ubuntu 22.04+, Debian 12+, Fedora 36+, Arch, openSUSE</li>
+          </ul>
+          <div class="actions">
+            <a class="btn primary" href="https://github.com/Wennington123/YooFree/releases/download/desktop-latest/YooFree-x86_64.AppImage">
+              <svg aria-hidden="true"><use href="#i-download"/></svg> Baixar AppImage
+            </a>
+            <a class="text-link" href="#baixar-linux">tar.gz e install.sh <span aria-hidden="true">↓</span></a>
+          </div>
+        </article>
+      </div>
+      <p class="windows-note">Windows: em desenvolvimento, sem previsão de release.</p>
+    </div>
+  </section>
+
+  <section id="recursos" aria-labelledby="recursos-h">
+    <div class="wrap">
+      <div class="section-head">
+        <h2 id="recursos-h">O essencial, sem camada de nuvem</h2>
+        <p class="sub">O tráfego sai do seu aparelho e vai direto para a câmera, na sua rede local.</p>
+      </div>
+      <div class="features">
+        <div class="feature">
+          <svg class="i" aria-hidden="true"><use href="#i-video"/></svg>
+          <h3>Vídeo ao vivo</h3>
+          <p>HEVC/H.265 1080p pelo RTSP da câmera, decodificado em hardware.</p>
+        </div>
+        <div class="feature">
+          <svg class="i" aria-hidden="true"><use href="#i-move"/></svg>
+          <h3>PTZ</h3>
+          <p>Setas para mover a câmera, com modo invertido para instalação de cabeça pra baixo.</p>
+        </div>
+        <div class="feature">
+          <svg class="i" aria-hidden="true"><use href="#i-zoom"/></svg>
+          <h3>Zoom 1x–5x</h3>
+          <p>Botões ou pinça no vídeo, ancorado no ponto tocado e com arrasto para explorar.</p>
+        </div>
+        <div class="feature">
+          <svg class="i" aria-hidden="true"><use href="#i-audio"/></svg>
+          <h3>Áudio G.711</h3>
+          <p>O som que vem junto no stream da câmera, com liga/desliga na hora.</p>
+        </div>
+        <div class="feature">
+          <svg class="i" aria-hidden="true"><use href="#i-record"/></svg>
+          <h3>Gravação local</h3>
+          <p>MP4 sem re-encode no armazenamento do app — nada sobe para servidor nenhum.</p>
+        </div>
+        <div class="feature">
+          <svg class="i" aria-hidden="true"><use href="#i-radar"/></svg>
+          <h3>Busca na rede</h3>
+          <p>Varre a sub-rede na porta 554 e lista as câmeras encontradas.</p>
+        </div>
+      </div>
+      <div class="extras" aria-label="Extras">
+        <span class="chip">modo paisagem imersivo</span>
+        <span class="chip">HUD auto-oculto</span>
+        <span class="chip">tema claro/escuro</span>
+        <span class="chip">português e inglês</span>
+        <span class="chip">sem permissões além de rede</span>
       </div>
     </div>
   </section>
 
-</div>
+  <section id="capturas" aria-labelledby="capturas-h">
+    <div class="wrap">
+      <div class="section-head">
+        <h2 id="capturas-h">Capturas</h2>
+        <p class="sub">Interface atual, com um stream de demonstração — sem câmera real.</p>
+      </div>
+      <div class="shots">
+        <figure class="shot">
+          <img src="assets/shots/promo-1.jpg" alt="Vídeo HEVC ao vivo no app, com badge AO VIVO e controles" loading="lazy" width="1080" height="1920">
+          <figcaption><b>01</b> Vídeo 1080p</figcaption>
+        </figure>
+        <figure class="shot">
+          <img src="assets/shots/promo-2.jpg" alt="Tela cheia no modo paisagem com o HUD do app" loading="lazy" width="1080" height="1920">
+          <figcaption><b>02</b> Tela cheia</figcaption>
+        </figure>
+        <figure class="shot">
+          <img src="assets/shots/promo-3.jpg" alt="Gravação local em MP4 no app" loading="lazy" width="1080" height="1920">
+          <figcaption><b>03</b> Gravação local</figcaption>
+        </figure>
+        <figure class="shot">
+          <img src="assets/shots/promo-4.jpg" alt="Conexão direta com a câmera na rede local, sem nuvem" loading="lazy" width="1080" height="1920">
+          <figcaption><b>04</b> Sem nuvem</figcaption>
+        </figure>
+      </div>
+    </div>
+  </section>
+
+  <section id="baixar" aria-labelledby="baixar-h">
+    <div class="wrap">
+      <div class="section-head">
+        <h2 id="baixar-h">Baixar</h2>
+        <p class="sub">Gratuito e aberto nas duas plataformas. O APK é assinado; o AppImage
+          não pede root.</p>
+      </div>
+
+      <div class="dl-grid">
+        <div class="dl-col">
+          <h3>Android</h3>
+          <p class="meta">7.0+ · última versão 1.0.13</p>
+          <div class="store-list">
+            <a class="store" href="https://github.com/Wennington123/YooFree/releases/download/android-latest/YooFree.apk">
+              <img src="assets/store-github.svg" alt="">
+              <span class="txt"><h4>APK direto</h4><p>Releases do GitHub, assinado.</p></span>
+              <span class="badge">.apk</span>
+            </a>
+            <a class="store" href="https://f-droid.org/packages/br.yoofree.app/">
+              <img src="assets/store-fdroid.svg" alt="">
+              <span class="txt"><h4>F-Droid</h4><p>Build reprodutível e atualização pelo app.</p></span>
+              <span class="badge">livre</span>
+            </a>
+            <a class="store" href="https://zapstore.dev/apps/br.yoofree.app">
+              <img src="assets/store-zapstore.svg" alt="">
+              <span class="txt"><h4>Zapstore</h4><p>Catálogo Nostr, atualização automática.</p></span>
+              <span class="badge">Nostr</span>
+            </a>
+            <a class="store" href="obtainium://app/%7B%22id%22%3A%22br.yoofree.app%22%2C%22url%22%3A%22https%3A%2F%2Fgithub.com%2FWennington123%2FYooFree%22%2C%22author%22%3A%22Wennington123%22%2C%22name%22%3A%22YooFree%22%7D">
+              <svg class="i" aria-hidden="true" style="width:28px;height:28px;color:var(--muted)"><use href="#i-download"/></svg>
+              <span class="txt"><h4>Obtainium</h4><p>Abre o app e adiciona o repositório.</p></span>
+              <span class="badge">1 toque</span>
+            </a>
+          </div>
+          <p class="more-links">Também no <a href="https://github-store.org/app?repo=Wennington123/YooFree">Komi Store</a>,
+            <a href="https://repostore.in/">RepoStore</a> e em revisão no
+            <a href="https://www.openapk.net">OpenAPK</a>.</p>
+        </div>
+
+        <div class="dl-col" id="baixar-linux">
+          <h3>Linux</h3>
+          <p class="meta">x86_64 · AppImage 0.2.1 · 117 MB</p>
+          <pre><code><span class="c"># baixar e rodar (sem root)</span>
+curl -fLO https://github.com/Wennington123/YooFree/releases/download/desktop-latest/YooFree-x86_64.AppImage
+chmod +x YooFree-x86_64.AppImage
+./YooFree-x86_64.AppImage</code></pre>
+          <div class="cta" style="margin-top:14px">
+            <a class="btn primary" href="https://github.com/Wennington123/YooFree/releases/download/desktop-latest/YooFree-x86_64.AppImage">
+              <svg aria-hidden="true"><use href="#i-download"/></svg> AppImage
+            </a>
+            <a class="btn ghost" href="https://github.com/Wennington123/YooFree/releases/download/desktop-latest/yoofree-desktop.tar.gz">
+              tar.gz + install.sh
+            </a>
+          </div>
+          <p class="req">Ubuntu 22.04+, Debian 12+, Fedora 36+, Arch e openSUSE. Sem FUSE?
+            use <code>--appimage-extract-and-run</code>. Câmera com senha: campo na janela,
+            <code>--password</code> ou <code>YOOFREE_RTSP_PASSWORD</code>.</p>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section id="privacidade" aria-labelledby="privacidade-h">
+    <div class="wrap">
+      <div class="section-head">
+        <h2 id="privacidade-h">Privacidade não é modo de usar</h2>
+        <p class="sub">É arquitetura: o app não tem para onde mandar seus dados.</p>
+      </div>
+      <div class="quiet-grid">
+        <div class="quiet">
+          <h3>Sem nuvem</h3>
+          <p>A conexão é direta com a câmera, em <code>IP:554</code>. Nada sai da sua rede.</p>
+        </div>
+        <div class="quiet">
+          <h3>Sem conta</h3>
+          <p>Não pede login, e-mail ou telefone. Não há servidor do YooFree no caminho.</p>
+        </div>
+        <div class="quiet">
+          <h3>Sem telemetria</h3>
+          <p>Sem analytics, sem anúncio, sem relatório de falhas automático. Só as permissões de rede.</p>
+        </div>
+      </div>
+      <p class="req" style="margin-top:22px"><a href="privacidade.html">Ler a política de privacidade completa →</a></p>
+    </div>
+  </section>
+
+  <section id="roadmap" aria-labelledby="roadmap-h">
+    <div class="wrap">
+      <div class="section-head">
+        <h2 id="roadmap-h">No radar</h2>
+        <p class="sub">O que já está pronto e o que vem depois — sugestões nas
+          <a href="https://github.com/Wennington123/YooFree/issues">issues</a>.</p>
+      </div>
+      <ul class="roadmap">
+        <li class="done"><span class="state">feito</span><span><b>Áudio G.711, zoom por gesto, busca automática</b> e interface Material 3 com modo paisagem e HUD auto-oculto.</span></li>
+        <li class="done"><span class="state">feito</span><span><b>App para Linux</b> em AppImage: PTZ, zoom, girar, gravar, senha Digest, keepalive e reconexão.</span></li>
+        <li class="now"><span class="state">agora</span><span><b>Eventos de movimento via ONVIF</b> — precisa de captura em hardware para validar.</span></li>
+        <li><span class="state">próximo</span><span><b>PTZ pelo protocolo nativo (DVRIP)</b>, como os apps oficiais das câmeras.</span></li>
+        <li><span class="state">próximo</span><span><b>Acesso remoto</b>: o estudo concluiu que VPN é a rota confiável hoje.</span></li>
+        <li><span class="state">futuro</span><span><b>Windows</b> e empacotamento Flatpak para o Linux.</span></li>
+      </ul>
+    </div>
+  </section>
+
+  <section id="apoiar" aria-labelledby="apoiar-h">
+    <div class="wrap">
+      <div class="section-head">
+        <h2 id="apoiar-h">Apoiar o projeto</h2>
+        <p class="sub">É gratuito e sem anúncio. Se ajudou, um café é bem-vindo.</p>
+      </div>
+      <div class="donate">
+        <img src="assets/pix-qrcode.png" alt="QR Code Pix para apoiar o desenvolvimento" width="168" height="168">
+        <div>
+          <p><strong>Pix</strong> · valor livre · chave aleatória</p>
+          <div class="copy">00020126360014br.gov.bcb.pix01228eb4ec02-4a67-42b1-b3dc-6243efcd426a5204000053039865802BR5922YooFree62070503***6304</div>
+          <p class="req" style="margin:12px 0 0">Também aceita cartão e PayPal:</p>
+          <p style="margin:10px 0 0">
+            <a class="btn ghost" href="https://ko-fi.com/wenningtondaquino">
+              <svg aria-hidden="true" viewBox="0 0 24 24" style="width:18px;height:18px;fill:#FF5E5B"><path d="M11.35 2.72c-2.7 0-4.99.02-6.83.26C2.08 3.29 0 5.15 0 8.61c0 3.5.18 6.13 1.59 8.49C3.17 19.8 5.82 21.28 9.25 21.28h.83c4.2 0 6.49-2.23 7.64-4a9.5 9.5 0 0 0 1.09-2.34C21.79 14.69 24 12.22 24 9.21v-.42c0-3.25-2.13-5.5-5.79-5.87-1.56-.15-2.65-.2-6.86-.2m0 1.95c4.2 0 5.09.05 6.57.18 2.62.31 4.13 1.58 4.13 4v.39c0 2.15-1.79 3.84-3.87 3.84h-.93l-.16.65c-.21 1.01-.6 1.82-1.04 2.55-.9 1.42-2.54 3.06-5.92 3.06h-.8c-2.58 0-4.84-.88-6.08-3.19-1.09-2-1.3-4.16-1.3-7.51 0-2.18.86-3.4 3.01-3.71 1.53-.23 3.56-.26 6.39-.26m6.55 2.29c-.42 0-.65.23-.65.54v2.94c0 .31.23.54.65.54 1.32 0 2.05-.75 2.05-2s-.73-2.02-2.05-2.02m-10.39.18c-1.82 0-3.01 1.48-3.01 3.14 0 1.53.86 2.86 1.95 3.9.73.7 1.87 1.43 2.65 1.9a1.47 1.47 0 0 0 1.5 0c.78-.47 1.92-1.2 2.62-1.9 1.12-1.04 1.98-2.36 1.98-3.9 0-1.66-1.25-3.14-3.04-3.14-1.07 0-1.79.54-2.34 1.3-.49-.76-1.24-1.3-2.31-1.3"/></svg>
+              Apoiar no Ko-fi
+            </a>
+          </p>
+        </div>
+      </div>
+    </div>
+  </section>
+
+</main>
 
 <footer>
-  <nav>
-    <a href="https://github.com/Wennington123/YooFree">GitHub</a> ·
-    <a href="https://github.com/Wennington123/YooFree/releases">Releases</a> ·
-    <a href="https://github.com/Wennington123/YooFree/issues">Issues</a> ·
-    <a href="licenca.html">Licença</a> ·
-    <a href="privacidade.html">Privacidade</a> ·
-    <a href="https://ko-fi.com/wenningtondaquino">Ko-fi</a>
-  </nav>
-  <p>GPL-3.0-or-later. Projeto independente, sem vínculo com Yoosee ou Gwell. Use apenas em câmeras suas.</p>
-  <p>Contato: <a href="mailto:wenningtondiasx25@gmail.com">wenningtondiasx25@gmail.com</a></p>
+  <div class="wrap">
+    <nav aria-label="Rodapé">
+      <a href="https://github.com/Wennington123/YooFree">GitHub</a>
+      <a href="https://github.com/Wennington123/YooFree/releases">Releases</a>
+      <a href="https://github.com/Wennington123/YooFree/issues">Issues</a>
+      <a href="licenca.html">Licença</a>
+      <a href="privacidade.html">Privacidade</a>
+      <a href="https://ko-fi.com/wenningtondaquino">Ko-fi</a>
+    </nav>
+    <div>
+      <p class="versions">Android 1.0.13 · Linux 0.2.1 · GPL-3.0-or-later</p>
+      <p>Projeto independente, sem vínculo com Yoosee ou Gwell. Use apenas em câmeras suas.</p>
+      <p>Contato: <a href="mailto:wenningtondiasx25@gmail.com">wenningtondiasx25@gmail.com</a></p>
+    </div>
+  </div>
 </footer>
 
 </body>
