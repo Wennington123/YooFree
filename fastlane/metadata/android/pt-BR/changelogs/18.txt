@@ -1,0 +1,1 @@
+Interface redesenhada em Material 3: ícones do sistema, cores tonais e tema claro/escuro. No modo paisagem o vídeo ocupa a tela toda e o HUD some sozinho em 5 segundos — um toque na tela mostra ou esconde. Corrigido o toque que não escondia os controles. Badge AO VIVO só aparece quando o vídeo realmente começa.

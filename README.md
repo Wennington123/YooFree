@@ -35,7 +35,7 @@ sem telemetria**. Só você e a sua câmera.
 
 | Plataforma | Pacote | Onde pegar |
 |---|---|---|
-| **Android** 7+ | `YooFree-1.0.12.apk` (assinado) | [APK direto](../../releases/download/android-latest/YooFree.apk) · [Zapstore](https://zapstore.dev/apps/br.yoofree.app) · [Komi Store](https://github-store.org/app?repo=Wennington123/YooFree) · [RepoStore](https://repostore.in/) |
+| **Android** 7+ | `YooFree-1.0.13.apk` (assinado) | [APK direto](../../releases/download/android-latest/YooFree.apk) · [Zapstore](https://zapstore.dev/apps/br.yoofree.app) · [Komi Store](https://github-store.org/app?repo=Wennington123/YooFree) · [RepoStore](https://repostore.in/) |
 | **Linux** x86_64 | `YooFree-x86_64.AppImage` 0.2.1 (sem root, 117 MB) | [AppImage direto](../../releases/download/desktop-latest/YooFree-x86_64.AppImage) · [tar.gz + install.sh](../../releases/download/desktop-latest/yoofree-desktop.tar.gz) |
 | **Windows** | 🚧 em desenvolvimento | [acompanhe](#todo) |
 | **iOS** | 🚧 em desenvolvimento | [acompanhe](#todo) |

@@ -1,0 +1,1 @@
+Material 3 redesign: system icons, tonal colors and light/dark themes. In landscape the video goes full screen and the HUD hides itself after 5 seconds — tap to show or hide. Fixed the tap that would not dismiss the controls. The LIVE badge now appears only when video actually starts.
