@@ -6,10 +6,6 @@ Cliente **aberto e sem anúncios** para câmeras **Yoosee / GW (Gwell)**, para
 Fala direto com a câmera na sua rede local: **sem nuvem, sem conta, sem IA,
 sem telemetria**. Só você e a sua câmera.
 
-<p align="center">
-  <img src="assets/icon.svg" width="128" alt="YooFree">
-</p>
-
 [![Licença: GPL-3.0](https://img.shields.io/badge/licen%C3%A7a-GPL--3.0-7C6CF0.svg)](LICENSE)
 [![Releases](https://img.shields.io/badge/releases-todas%20as%20plataformas-7C6CF0.svg)](../../releases)
 [![Downloads](https://img.shields.io/github/downloads/Wennington123/YooFree/total)](../../releases)
@@ -23,20 +19,51 @@ sem telemetria**. Só você e a sua câmera.
 🌐 **Site oficial:** https://yoofree.qd.je/
 
 <p align="center">
+  <img src="assets/icon.svg" width="128" alt="YooFree">
+</p>
+
+## Sumário
+
+- [Demonstração](#demonstração)
+- [Versões](#versões)
+- [Pré-requisitos](#pré-requisitos)
+- [Instalação](#instalação)
+  - [Android](#android)
+  - [Linux](#linux)
+- [Uso](#uso)
+  - [Controles](#controles)
+  - [Onde ficam as gravações](#onde-ficam-as-gravações)
+  - [Descobrir o IP da câmera](#descobrir-o-ip-da-câmera)
+- [Perguntas frequentes](#perguntas-frequentes)
+- [Diagnóstico e relatório de falhas](#diagnóstico-e-relatório-de-falhas)
+- [Contribuição](#contribuição)
+  - [Compilar do código](#compilar-do-código)
+  - [Testes](#testes)
+  - [Publicando uma release](#publicando-uma-release)
+  - [Estrutura do repositório](#estrutura-do-repositório)
+  - [Testes locais (Waydroid)](#testes-locais-waydroid)
+- [TODO](#todo)
+- [No futuro (implementações e sugestões)](#no-futuro-implementações-e-sugestões)
+- [Apoiar o projeto](#apoiar-o-projeto)
+- [Segurança](#segurança)
+- [Licença](#licença)
+- [Contato](#contato)
+
+## Demonstração
+
+<p align="center">
   <img src="site/assets/shots/promo-1.jpg" width="23%" alt="Vídeo 1080p direto da câmera">
   <img src="site/assets/shots/promo-2.jpg" width="23%" alt="Tela cheia no modo paisagem com HUD auto-oculto">
   <img src="site/assets/shots/promo-3.jpg" width="23%" alt="Gravação local ilimitada">
   <img src="site/assets/shots/promo-4.jpg" width="23%" alt="Sem nuvem, sem conta, sem anúncio">
 </p>
 
----
-
 ## Versões
 
 | Plataforma | Pacote | Onde pegar |
 |---|---|---|
-| **Android** 7+ | `YooFree-1.0.13.apk` (assinado) | [APK direto](../../releases/download/android-latest/YooFree.apk) · [Zapstore](https://zapstore.dev/apps/br.yoofree.app) · [Komi Store](https://github-store.org/app?repo=Wennington123/YooFree) · [RepoStore](https://repostore.in/) |
-| **Linux** x86_64 | `YooFree-x86_64.AppImage` 0.2.1 (sem root, 117 MB) | [AppImage direto](../../releases/download/desktop-latest/YooFree-x86_64.AppImage) · [tar.gz + install.sh](../../releases/download/desktop-latest/yoofree-desktop.tar.gz) |
+| **Android** 7+ | `YooFree-1.0.14.apk` (assinado) | [APK direto](../../releases/download/android-latest/YooFree.apk) · [F-Droid](https://f-droid.org/packages/br.yoofree.app/) · [Zapstore](https://zapstore.dev/apps/br.yoofree.app) · [Komi Store](https://github-store.org/app?repo=Wennington123/YooFree) · [RepoStore](https://repostore.in/) |
+| **Linux** x86_64 | `YooFree-x86_64.AppImage` 0.2.1 (sem root, 116 MB) | [AppImage direto](../../releases/download/desktop-latest/YooFree-x86_64.AppImage) · [tar.gz + install.sh](../../releases/download/desktop-latest/yoofree-desktop.tar.gz) |
 | **Windows** | 🚧 em desenvolvimento | [acompanhe](#todo) |
 | **iOS** | 🚧 em desenvolvimento | [acompanhe](#todo) |
 
@@ -45,19 +72,20 @@ As versões são publicadas separadas por plataforma: tags `v1.0.x` (Android) e
 `desktop-latest`, que são atualizados a cada release — a versão exata fica na
 página da release.
 
-> **Já funcionam sem aprovação:** [Obtainium](https://github.com/ImranR98/Obtainium)
+> **Já funcionam sem aprovação:** [F-Droid](https://f-droid.org/packages/br.yoofree.app/)
+> (publicado), [Obtainium](https://github.com/ImranR98/Obtainium)
 > (toque [aqui](obtainium://app/%7B%22id%22%3A%22br.yoofree.app%22%2C%22url%22%3A%22https%3A%2F%2Fgithub.com%2FWennington123%2FYooFree%22%2C%22author%22%3A%22Wennington123%22%2C%22name%22%3A%22YooFree%22%7D)
 > no celular com o app instalado), **Komi Store** (o link acima abre o app
 > direto na página do YooFree) e **RepoStore** — ambos
-> indexam releases do GitHub; no RepoStore basta buscar `YooFree`. **F-Droid**
-> aceitou o app ([MR !54850](https://gitlab.com/fdroid/fdroiddata/-/merge_requests/54850)
-> mergeada) — a página em https://f-droid.org/packages/br.yoofree.app entra no ar
-> quando o build server publicar; **OpenAPK** e **IzzyOnDroid** seguem em revisão — os
-> links entram aqui assim que aprovarem.
+> indexam releases do GitHub; no RepoStore basta buscar `YooFree`.
+> **OpenAPK** e **IzzyOnDroid** seguem em revisão — os links entram aqui assim
+> que aprovarem.
 
 Todas as versões fazem a mesma coisa:
 
 - 📹 **Vídeo ao vivo** HEVC/H.265 1080p direto da câmera
+- 🔁 **Reconexão automática**: se a conexão cair, o app tenta de novo sozinho
+  (2s a 10s de espera, até 5 tentativas) sem você tocar em nada
 - 🕹️ **PTZ**: mover a câmera (cima / baixo / esquerda / direita)
 - 🔍 **Zoom** digital de 1x a 5x, ancorado no dedo, com arrasto pra olhar o canto que quiser (toque duplo volta pro 1x)
 - 🎥 **Gravação local** em MP4 (sem re-encode, sem nuvem)
@@ -67,39 +95,46 @@ Todas as versões fazem a mesma coisa:
 - 🎛️ **Configurações**: tema (sistema/claro/escuro), inverter comandos PTZ, glossário dos termos e apoio ao projeto
 - 🎨 **Interface Material 3**: tema claro/escuro, cores tonais, ícones do sistema e transições suaves; o vídeo ocupa a tela toda no modo paisagem (barras do sistema escondidas)
 
-E o Android ainda tem **modo paisagem** com HUD que **some sozinho** e volta com um toque na tela, **zoom por gesto** de dois dedos, **som** da câmera e **busca automática** dela na rede. O desktop Linux tem PTZ, zoom (1x–5x), girar, gravar, senha RTSP (Digest), keepalive de 10s e reconexão automática; lá o IP da câmera é digitado e o som ainda não está implementado.
+O Android ainda tem **modo paisagem** com HUD que **some sozinho** e volta com
+um toque na tela, **zoom por gesto** de dois dedos, **som** da câmera, **busca
+automática** da câmera na rede e **relatório de falhas** que sobrevive ao app
+ser fechado. O desktop Linux tem PTZ, zoom (1x–5x), girar, gravar, senha RTSP
+(Digest) e keepalive de 10s; lá o IP da câmera é digitado e o som ainda não está
+implementado.
 
----
+## Pré-requisitos
 
-## Android
+| | Requisito |
+|---|---|
+| **Android** | Android 7.0 (API 24) ou superior — o app compila com `compileSdk 34` / `targetSdk 34` |
+| **Linux** | x86_64, glibc 2.35 ou superior (Ubuntu 22.04+, Debian 12+, Fedora 36+, Arch, openSUSE e derivadas). O AppImage já traz Python, PySide6 e FFmpeg |
+| **Rede** | Celular/computador no **mesmo Wi‑Fi** da câmera |
+| **Câmera** | Yoosee / GW (Gwell) com RTSP em `IP:554`. Senha só se o firmware exigir (HTTP Digest, usuário `admin`) |
+
+## Instalação
+
+### Android
 
 1. Baixe o APK direto da
    [última release](../../releases/download/android-latest/YooFree.apk), ou instale e
-   receba as atualizações pelo [Zapstore](https://zapstore.dev/apps/br.yoofree.app)
-   (no [Komi Store](https://github-store.org/app?repo=Wennington123/YooFree),
-   ou busque `YooFree` no [RepoStore](https://repostore.in/)).
+   receba as atualizações pelo [F-Droid](https://f-droid.org/packages/br.yoofree.app/),
+   [Zapstore](https://zapstore.dev/apps/br.yoofree.app),
+   [Komi Store](https://github-store.org/app?repo=Wennington123/YooFree) ou
+   busque `YooFree` no [RepoStore](https://repostore.in/).
 2. Autorize "instalar de fontes desconhecidas" quando o Android pedir.
 3. Abra o app, toque em **Buscar** para achar a câmera na sua rede (ou digite o
    **IP da câmera**, ex.: `192.168.1.2`) e toque em **Conectar**.
-4. **PTZ** pelas setas, **zoom** no `−`/`+`, **girar** no botão, **gravar** no botão.
-   Os vídeos ficam em `Android/data/br.yoofree.app/files/YooFree/`.
-5. Deite o celular para assistir em tela cheia: o HUD (controles) some sozinho em
-   **5 segundos** e volta com um toque na tela — dá pra escondê-lo na hora com o
-   mesmo toque. Toque duplo continua alternando o zoom.
 
 > **Atualizando de uma versão anterior à 0.7?** Desinstale a antiga antes: a 0.7
 > em diante é assinada com chave de release, e o Android não deixa instalar por
 > cima de uma build com assinatura diferente.
+>
+> Da 0.7 em diante (inclusive todas as 1.0.x) a atualização vai por cima, sem
+> perder configurações — a chave de assinatura é a mesma.
 
-O celular precisa estar no **mesmo Wi‑Fi** da câmera.
+### Linux
 
----
-
-## Linux
-
-AppImage: um arquivo, sem root, roda em **Ubuntu 22.04+, Debian 12+, Fedora 36+,
-Arch, openSUSE** e derivadas (x86_64). Já traz Python, PySide6 e FFmpeg — não
-depende do GStreamer da distro.
+AppImage: um arquivo, sem root.
 
 ```bash
 curl -fLO https://github.com/Wennington123/YooFree/releases/download/desktop-latest/YooFree-x86_64.AppImage
@@ -124,9 +159,28 @@ curl -fsSL https://raw.githubusercontent.com/Wennington123/YooFree/main/desktop/
 
 Detalhes de build e estrutura: [desktop/README.md](desktop/README.md).
 
----
+## Uso
 
-## Como descobrir o IP da câmera
+### Controles
+
+| Ação | Como |
+|---|---|
+| **PTZ** | Setas na dock de controles (inverta o sentido em *Configurações → inverter PTZ*) |
+| **Zoom** | `−` / `+`, ou pinça de dois dedos — toque duplo alterna 1x ↔ 2x |
+| **Mover o enquadramento** | Arraste com dois dedos depois do zoom |
+| **Girar** | Botão de girar (90° por toque) |
+| **Gravar** | Botão de gravar — para salvar, toque de novo |
+| **Som** | Botão de volume (Android) |
+| **Tela cheia** | Deite o celular: o vídeo ocupa a tela toda e o HUD (controles) **some em 5 segundos** — um toque mostra ou esconde |
+| **Tema e idioma** | *Configurações* (engrenagem) → tema; idioma por app em *Configurações do Android → Apps → YooFree → Idioma* |
+
+### Onde ficam as gravações
+
+`Android/data/br.yoofree.app/files/YooFree/` no celular. O arquivo é um MP4
+H.265 escrito direto do stream — sem re-encode, então a qualidade é a mesma da
+câmera e a gravação não gasta CPU.
+
+### Descobrir o IP da câmera
 
 O jeito mais fácil: **toque em `Buscar`** no app — ele varre o seu Wi‑Fi e lista
 as câmeras encontradas.
@@ -139,8 +193,6 @@ Se preferir na mão:
 3. Ou, no app oficial: **Configurações da câmera → Informações da rede**.
 
 > Dica: fixe o IP no roteador (reserva DHCP) pra ele não mudar depois.
-
----
 
 ## Perguntas frequentes
 
@@ -187,99 +239,42 @@ com HEVC. O YooFree tem um **muxer MP4 próprio**, que escreve os boxes na mão.
 Hoje conecta em uma por vez (essas câmeras costumam aceitar poucas sessões RTSP
 simultâneas). Suporte a múltiplas câmeras está nos planos.
 
----
+## Diagnóstico e relatório de falhas
 
-## TODO
+Se a câmera travar ou a imagem ficar preta, abra *Configurações → Diagnóstico →
+Enviar relatório de falhas*. O app monta um relato com versão, modelo do
+aparelho, versão do Android e os últimos eventos da sessão, e abre uma issue no
+GitHub já preenchida — você só confere e envia.
 
-1. 🪟 **Versão Windows** — instalador (`.exe`/NSIS) + portátil (`.zip`), x64 e
-   ARM64. O código do desktop já roda em Windows com PyAV
-   (`desktop/yoofree/player_av.py`); falta empacotar e publicar — o workflow
-   `desktop-windows.yml` existe mas está desativado (só roda manualmente), e as
-   releases devem entrar como `desktop-v<versão>` junto do Linux.
-2. 🍎 **Versão iOS** — app nativo (Swift + AVFoundation). O que falta é portar o
-   cliente RTSP mínimo e o muxer MP4 para Swift; a App Store também exige conta
-   paga de desenvolvedor para distribuir. Alternativa de curto prazo: exibir a
-   câmera em apps de terceiros que aceitem RTSP, o que hoje não funciona por causa
-   do `DESCRIBE 400` (veja a explicação do cliente RTSP próprio abaixo).
+O que ele registra:
 
----
+- conexão, quedas e tentativas de reconexão (com o intervalo de cada uma)
+- `payloadType` do primeiro pacote de vídeo e se o stream é **HEVC/H.265** ou **H.264/AVC**
+- se o vídeo parou de chegar com o socket ainda aberto
+- erros do decodificador e reconfigurações de superfície
+- o resultado do SETUP/DESCRIBE quando a câmera recusa a conexão
 
-## No futuro (implementações e sugestões)
+O que ele **não** registra: senha (nunca entra no log), imagem da câmera ou
+qualquer dado de identidade. O histórico fica em
+`files/diag/last_report.txt`, no armazenamento privado do app, e sobrevive ao
+app ser fechado — é o que garante que o relatório chegue com conteúdo mesmo
+depois de a câmera cair.
 
-Ideias que estão no radar, em ordem de prioridade — sugestões novas são bem-vindas
-nas [issues](../../issues):
+## Contribuição
 
-- 🏃 **Eventos de movimento via RTSP/ONVIF**: receber os eventos de movimento que
-  a própria câmera reporta (no firmware testado o serviço de Events da ONVIF é
-  anunciado mas não responde; precisa de captura em hardware pra confirmar)
-- 🕹️ **PTZ à prova de câmera**: mover o controle PTZ do canal RTSP para o
-  protocolo nativo das câmeras dessa linha (DVRIP/XMeye, porta 34567 — o mesmo
-  caminho que os apps oficiais usam), com fallback pro meio atual. Já temos o
-  estudo pronto em [docs/research/RESEARCH-PTZ.md](docs/research/RESEARCH-PTZ.md)
-- 🌐 **Acessar fora do Wi‑Fi local**: **estudo concluído** — por enquanto a rota
-  confiável é VPN (veja [docs/research/RESEARCH-REMOTE-ACCESS.md](docs/research/RESEARCH-REMOTE-ACCESS.md);
-  P2P do fabricante é token-gated e não dá pra reimplementar). Túnel embutido no
-  app é a evolução possível a médio prazo
-- 🎛️ **Direções PTZ normalizadas**: inverter esquerda/direita e cima/baixo
-  automaticamente quando a câmera está montada de cabeça pra baixo (como o app
-  oficial faz)
-- ⏯️ **Gravações do cartão SD pela rede local**: ler os clipes gravados no
-  cartão da câmera pelo protocolo nativo (DVRIP/XMeye, porta 34567 — a mesma
-  sessão do estudo de PTZ). A nuvem do fabricante fica de fora por princípio
-- 📷 **Suporte a mais câmeras**: iCSee/XMEye (afinal, é o mesmo protocolo nativo),
-  Novus/Dahua/Intelbras (SDK dahua) e afins — o RTSP de vídeo já é o mesmo caminho
-- 🔢 **Múltiplas câmeras** no mesmo app, com lista/grid
-- 🗑️ (provavelmente **não** vai): câmeras Tuya — o PTZ delas só funciona pela
-  nuvem da Tuya, que é oposta ao jeito "sem nuvem" do YooFree
+O projeto é GPL-3.0 e aceita contribuição. Antes de abrir PR:
 
----
+1. Abra uma [issue](../../issues) descrevendo o problema/proposta (bugs de
+   câmera ajudam muito quando vêm com o relatório de diagnóstico).
+2. Rode os testes: `./gradlew testDebugUnitTest` (Android) — o CI roda os mesmos
+   no `build.yml`.
+3. Mantenha o estilo do código em volta e escreva a mensagem de commit em
+   português, no formato `área: descrição` (`rtsp:`, `ui:`, `fix:`, `docs:`).
 
-## Apoiar o projeto
+Não são aceitas contribuições que adicionem nuvem, telemetria, anúncios ou SDK
+de rastreamento — vai contra o propósito do projeto.
 
-O YooFree é 100% gratuito, sem anúncio e open source. Se ele te economizou um
-app antigo cheio de ad (ou umas semanas de dor de cabeça), tomo um café: ☕
-
-### Pix
-
-<p align="center">
-  <img src="assets/pix-qrcode.png" width="220" alt="QR Code Pix">
-</p>
-
-- **Chave Pix (aleatória):** `8eb4ec02-4a67-42b1-b3dc-6243efcd426a`
-- **Valor:** o que você escolher (QR também aceita valor livre no app do banco)
-- Ou copie o código Pix:
-
-```
-00020126360014br.gov.bcb.pix01228eb4ec02-4a67-42b1-b3dc-6243efcd426a5204000053039865802BR5922YooFree62070503***6304
-```
-
-### Ko-fi
-
-Pelo Ko-fi dá pra apoiar com cartão ou PayPal, com valor livre:
-**https://ko-fi.com/wenningtondaquino**
-
----
-
-## Estrutura do repositório
-
-```
-app/          app Android (Kotlin + Compose)
-  .../media/      decoder HEVC, áudio G.711, muxer MP4
-  .../net/        busca de câmeras na rede local (LanScanner)
-  .../ui/         tema e telas (Compose)
-desktop/      app desktop (Python + PySide6)
-  yoofree/        cliente RTSP, depacketizer HEVC, muxer MP4, UI
-  packaging/      install.sh, uninstall.sh, build do AppImage e do tar.gz
-assets/       ícone (SVG) + QR do Pix
-site/         página oficial (GitHub Pages)
-docs/         pesquisa de protocolo (engenharia reversa dos apps oficiais)
-scripts/      toolchain Android local
-.github/      workflows (APK assinado, desktop Linux e Pages)
-```
-
----
-
-## Compilar do código
+### Compilar do código
 
 **Android** (toolchain isolado, não mexe no sistema):
 
@@ -287,6 +282,7 @@ scripts/      toolchain Android local
 bash scripts/setup-toolchain.sh   # JDK 17 + Android SDK
 bash scripts/install-gradle.sh    # Gradle 8.9
 source scripts/env.sh
+./gradlew testDebugUnitTest       # testes unitários (JVM)
 ./gradlew assembleDebug           # ou assembleRelease
 ```
 
@@ -322,6 +318,20 @@ O AppImage é montado no CI com PyInstaller (onedir) + `appimagetool` em
 `ubuntu-22.04` (glibc 2.35) e força o backend PyAV, sem depender do GStreamer do
 sistema.
 
+### Testes
+
+Há testes unitários de JVM em `app/src/test/`:
+
+- `HevcDepacketizerTest` — remontagem dos NALs HEVC (FU/AP), o que garante que o
+  decoder não receba lixo
+- `CodecProbeTest` — detecção de H.264 vs H.265 pelos primeiros pacotes RTP
+
+```bash
+./gradlew testDebugUnitTest
+```
+
+O CI roda isso antes de gerar o APK. Não há testes instrumentados no momento.
+
 ### Publicando uma release
 
 As duas plataformas versionam separado; cada workflow atualiza seu alias rolling
@@ -329,16 +339,40 @@ As duas plataformas versionam separado; cada workflow atualiza seu alias rolling
 site nunca mudam.
 
 ```bash
-# Android: tag v1.0.13
-gh workflow run build.yml -f release_tag=v1.0.13
+# Android: bump app/build.gradle.kts (versionCode/versionName) + fastlane changelog,
+# depois:
+gh workflow run build.yml -f release_tag=v1.0.14
 
 # Desktop Linux: bump desktop/yoofree/__init__.py antes, tag desktop-v0.2.2
 gh workflow run desktop-linux.yml -f release_tag=desktop-v0.2.2
 ```
 
----
+O F-Droid pega a versão nova sozinho: o metadata em `fdroiddata` usa
+`AutoUpdateMode: Version` + `UpdateCheckMode: Tags`, então um dia depois da tag
+o bot do F-Droid abre o commit com o `versionCode` novo.
 
-## Testes locais (Waydroid)
+### Estrutura do repositório
+
+```
+app/          app Android (Kotlin + Compose)
+  .../diag/       log de eventos e montagem do relatório de falhas
+  .../media/      decoder HEVC, áudio G.711, muxer MP4
+  .../net/        busca de câmeras na rede local (LanScanner)
+  .../rtsp/       cliente RTSP, depacketizer HEVC, detecção de codec
+  .../ui/         tema e telas (Compose)
+  src/test/       testes unitários de JVM
+desktop/      app desktop (Python + PySide6)
+  yoofree/        cliente RTSP, depacketizer HEVC, muxer MP4, UI
+  packaging/      install.sh, uninstall.sh, build do AppImage e do tar.gz
+assets/       ícone (SVG) + QR do Pix
+site/         página oficial (GitHub Pages)
+docs/         pesquisa de protocolo (engenharia reversa dos apps oficiais)
+fastlane/     metadata de loja (changelogs por versão, em en-US e pt-BR)
+scripts/      toolchain Android local
+.github/      workflows (APK assinado, desktop Linux e Pages)
+```
+
+### Testes locais (Waydroid)
 
 Ambiente de teste no desktop (sem celular físico), montado em 2026-11:
 
@@ -375,7 +409,75 @@ Ambiente de teste no desktop (sem celular físico), montado em 2026-11:
   capturar telas do app no Waydroid, exportar e atualizar
   `site/assets/shots/promo-*.png` + `fastlane/.../phoneScreenshots/`.
 
----
+## TODO
+
+1. 🪟 **Versão Windows** — instalador (`.exe`/NSIS) + portátil (`.zip`), x64 e
+   ARM64. O código do desktop já roda em Windows com PyAV
+   (`desktop/yoofree/player_av.py`); falta empacotar e publicar — o workflow
+   `desktop-windows.yml` existe mas está desativado (só roda manualmente), e as
+   releases devem entrar como `desktop-v<versão>` junto do Linux.
+2. 🍎 **Versão iOS** — app nativo (Swift + AVFoundation). O que falta é portar o
+   cliente RTSP mínimo e o muxer MP4 para Swift; a App Store também exige conta
+   paga de desenvolvedor para distribuir. Alternativa de curto prazo: exibir a
+   câmera em apps de terceiros que aceitem RTSP, o que hoje não funciona por causa
+   do `DESCRIBE 400` (veja a explicação do cliente RTSP próprio abaixo).
+
+## No futuro (implementações e sugestões)
+
+Ideias que estão no radar, em ordem de prioridade — sugestões novas são bem-vindas
+nas [issues](../../issues):
+
+- 🎞️ **Suporte a H.264 (AVC)**: hoje o app decodifica só HEVC. Parte das
+  câmeras dessa linha manda H.264, e nelas a tela fica preta com o áudio
+  funcionando. A versão 1.0.14 passou a **identificar e registrar** qual dos dois
+  formatos chegou no relatório de falhas, para medir o tamanho do problema antes
+  de implementar o depacketizer H.264
+- 🏃 **Eventos de movimento via RTSP/ONVIF**: receber os eventos de movimento que
+  a própria câmera reporta (no firmware testado o serviço de Events da ONVIF é
+  anunciado mas não responde; precisa de captura em hardware pra confirmar)
+- 🕹️ **PTZ à prova de câmera**: mover o controle PTZ do canal RTSP para o
+  protocolo nativo das câmeras dessa linha (DVRIP/XMeye, porta 34567 — o mesmo
+  caminho que os apps oficiais usam), com fallback pro meio atual. Já temos o
+  estudo pronto em [docs/research/RESEARCH-PTZ.md](docs/research/RESEARCH-PTZ.md)
+- 🌐 **Acessar fora do Wi‑Fi local**: **estudo concluído** — por enquanto a rota
+  confiável é VPN (veja [docs/research/RESEARCH-REMOTE-ACCESS.md](docs/research/RESEARCH-REMOTE-ACCESS.md);
+  P2P do fabricante é token-gated e não dá pra reimplementar). Túnel embutido no
+  app é a evolução possível a médio prazo
+- 🎛️ **Direções PTZ normalizadas**: inverter esquerda/direita e cima/baixo
+  automaticamente quando a câmera está montada de cabeça pra baixo (como o app
+  oficial faz)
+- ⏯️ **Gravações do cartão SD pela rede local**: ler os clipes gravados no
+  cartão da câmera pelo protocolo nativo (DVRIP/XMeye, porta 34567 — a mesma
+  sessão do estudo de PTZ). A nuvem do fabricante fica de fora por princípio
+- 📷 **Suporte a mais câmeras**: iCSee/XMEye (afinal, é o mesmo protocolo nativo),
+  Novus/Dahua/Intelbras (SDK dahua) e afins — o RTSP de vídeo já é o mesmo caminho
+- 🔢 **Múltiplas câmeras** no mesmo app, com lista/grid
+- 🗑️ (provavelmente **não** vai): câmeras Tuya — o PTZ delas só funciona pela
+  nuvem da Tuya, que é oposta ao jeito "sem nuvem" do YooFree
+
+## Apoiar o projeto
+
+O YooFree é 100% gratuito, sem anúncio e open source. Se ele te economizou um
+app antigo cheio de ad (ou umas semanas de dor de cabeça), tomo um café: ☕
+
+### Pix
+
+<p align="center">
+  <img src="assets/pix-qrcode.png" width="220" alt="QR Code Pix">
+</p>
+
+- **Chave Pix (aleatória):** `8eb4ec02-4a67-42b1-b3dc-6243efcd426a`
+- **Valor:** o que você escolher (QR também aceita valor livre no app do banco)
+- Ou copie o código Pix:
+
+```
+00020126360014br.gov.bcb.pix01228eb4ec02-4a67-42b1-b3dc-6243efcd426a5204000053039865802BR5922YooFree62070503***6304
+```
+
+### Ko-fi
+
+Pelo Ko-fi dá pra apoiar com cartão ou PayPal, com valor livre:
+**https://ko-fi.com/wenningtondaquino**
 
 ## Segurança
 
@@ -384,8 +486,6 @@ Ambiente de teste no desktop (sem celular físico), montado em 2026-11:
 - Recomendado: bloqueie o acesso da câmera à internet no roteador — ela tenta
   falar com servidores na nuvem que não são necessários pra nada aqui.
 - Use apenas em câmeras **suas**.
-
----
 
 ## Licença
 
@@ -396,8 +496,6 @@ Documentos oficiais no site:
 
 - Licença: https://yoofree.qd.je/licenca.html
 - Política de privacidade: https://yoofree.qd.je/privacidade.html
-
----
 
 ## Contato
 
