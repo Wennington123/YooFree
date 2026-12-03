@@ -83,7 +83,7 @@ página da release.
 
 Todas as versões fazem a mesma coisa:
 
-- 📹 **Vídeo ao vivo** HEVC/H.265 1080p direto da câmera
+- 📹 **Vídeo ao vivo** HEVC/H.265 ou H.264/AVC, até 1080p, direto da câmera
 - 🔁 **Reconexão automática**: se a conexão cair, o app tenta de novo sozinho
   (2s a 10s de espera, até 5 tentativas) sem você tocar em nada
 - 🕹️ **PTZ**: mover a câmera (cima / baixo / esquerda / direita)
@@ -203,6 +203,20 @@ conexão se o SETUP chegar sem autenticação — nessas, informe a senha no app
 (HTTP Digest, usuário padrão `admin`). Se aparecer "a câmera fechou a conexão",
 tente preencher o campo de senha (Android e desktop).
 
+**Aparece "app não instalado". O que fazer?**
+Quase sempre é permissão de instalação ou download incompleto. O caminho mais
+simples é instalar pelo [F-Droid](https://f-droid.org/packages/br.yoofree.app/):
+ele já tem a permissão necessária e ainda avisa das atualizações. Pelo APK
+direto, confira o tamanho do arquivo (o `YooFree.apk` tem cerca de **1,6 MB**;
+se estiver menor, o download falhou) e libere a fonte que abre o APK:
+
+*Configurações → Apps → Todos os apps → (navegador, ex.: Chrome) → Instalar apps
+desconhecidos → Permitir desta fonte*
+
+Se já existir um YooFree instalado de uma versão anterior à 0.7, desinstale
+antes (a assinatura mudou). E não instale uma versão mais antiga por cima de uma
+mais nova: o Android recusa o downgrade com a mesma mensagem.
+
 **Fala com a nuvem da Yoosee?**
 Não. A conexão é direta (`IP:554`), na sua rede local.
 
@@ -229,7 +243,7 @@ Porque essas câmeras **não falam RTSP padrão**: o `DESCRIBE` responde
 `400 Bad Request` quando o cliente manda autenticação, então players prontos
 (VLC, ffmpeg, ExoPlayer, GStreamer) não conseguem ler o SDP. O YooFree faz o
 mínimo que a câmera aceita (`SETUP` + `PLAY`, e `SET_PARAMETER` para PTZ) e
-depacketiza o HEVC na mão.
+depacketiza HEVC e H.264 na mão.
 
 **Por que o Android não usa o MediaMuxer?**
 Porque em vários aparelhos (ex.: Samsung) o `MediaMuxer` **crasha nativamente**
@@ -325,6 +339,7 @@ Há testes unitários de JVM em `app/src/test/`:
 - `HevcDepacketizerTest` — remontagem dos NALs HEVC (FU/AP), o que garante que o
   decoder não receba lixo
 - `CodecProbeTest` — detecção de H.264 vs H.265 pelos primeiros pacotes RTP
+- `AvcDepacketizerTest` — remontagem dos NALs H.264 (FU-A e STAP-A)
 
 ```bash
 ./gradlew testDebugUnitTest
@@ -356,9 +371,9 @@ o bot do F-Droid abre o commit com o `versionCode` novo.
 ```
 app/          app Android (Kotlin + Compose)
   .../diag/       log de eventos e montagem do relatório de falhas
-  .../media/      decoder HEVC, áudio G.711, muxer MP4
+  .../media/      decoder HEVC/H.264, áudio G.711, muxer MP4
   .../net/        busca de câmeras na rede local (LanScanner)
-  .../rtsp/       cliente RTSP, depacketizer HEVC, detecção de codec
+  .../rtsp/       cliente RTSP, depacketizers HEVC/H.264, detecção de codec
   .../ui/         tema e telas (Compose)
   src/test/       testes unitários de JVM
 desktop/      app desktop (Python + PySide6)
@@ -427,11 +442,6 @@ Ambiente de teste no desktop (sem celular físico), montado em 2026-11:
 Ideias que estão no radar, em ordem de prioridade — sugestões novas são bem-vindas
 nas [issues](../../issues):
 
-- 🎞️ **Suporte a H.264 (AVC)**: hoje o app decodifica só HEVC. Parte das
-  câmeras dessa linha manda H.264, e nelas a tela fica preta com o áudio
-  funcionando. A versão 1.0.14 passou a **identificar e registrar** qual dos dois
-  formatos chegou no relatório de falhas, para medir o tamanho do problema antes
-  de implementar o depacketizer H.264
 - 🏃 **Eventos de movimento via RTSP/ONVIF**: receber os eventos de movimento que
   a própria câmera reporta (no firmware testado o serviço de Events da ONVIF é
   anunciado mas não responde; precisa de captura em hardware pra confirmar)

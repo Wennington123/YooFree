@@ -13,14 +13,12 @@ import java.io.ByteArrayOutputStream
  *
  * O bit marker do RTP indica o fim de um access unit.
  */
-class HevcDepacketizer {
-
-    data class AccessUnit(val nals: List<ByteArray>, val rtpTimestamp: Long)
+class HevcDepacketizer : VideoDepacketizer {
 
     private val au = ArrayList<ByteArray>()
     private var fu = ByteArrayOutputStream()
 
-    fun onRtpPayload(payload: ByteArray, length: Int, marker: Boolean, ts: Long): AccessUnit? {
+    override fun onRtpPayload(payload: ByteArray, length: Int, marker: Boolean, ts: Long): AccessUnit? {
         if (length < 2) return null
         val type = (payload[0].toInt() ushr 1) and 0x3F
 

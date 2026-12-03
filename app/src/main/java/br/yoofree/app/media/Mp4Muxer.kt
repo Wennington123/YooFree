@@ -5,20 +5,26 @@ import java.io.File
 import java.io.RandomAccessFile
 
 /**
- * Muxer MP4 proprio para HEVC (uma faixa de video, moov no fim).
+ * Muxer MP4 proprio para HEVC e H.264 (uma faixa de video, moov no fim).
  *
  * Feito na mao porque o MediaMuxer do Android crasha nativamente com HEVC em
  * alguns aparelhos (Samsung). Aqui controlamos os boxes e escrevemos direto.
  */
 class Mp4Muxer(
     private val file: File,
-    private val vps: ByteArray,
     private val sps: ByteArray,
     private val pps: ByteArray,
+    private val avc: Boolean = false,
+    private val vps: ByteArray? = null,
     private val width: Int = 1920,
     private val height: Int = 1080,
     private val onError: (String) -> Unit = {}
 ) {
+    /** Largura/altura reais do SPS quando da para ler (AVC); senao, o default. */
+    private val dims = if (avc) avcDimensions(sps) else null
+    private val vWidth get() = dims?.first ?: width
+    private val vHeight get() = dims?.second ?: height
+
     private val out: RandomAccessFile
     private val sizes = ArrayList<Int>()
     private val times = ArrayList<Long>()
@@ -39,7 +45,7 @@ class Mp4Muxer(
                 "ftyp",
                 "isom".toByteArray() + u32(0x200) +
                     "isom".toByteArray() + "iso2".toByteArray() +
-                    "hvc1".toByteArray() + "mp41".toByteArray()
+                    (if (avc) "avc1" else "hvc1").toByteArray() + "mp41".toByteArray()
             )
         )
         out.write(u32(0)) // tamanho do mdat (corrigido no fim)
@@ -64,13 +70,19 @@ class Mp4Muxer(
         }
     }
 
-    /** Junta os NALs do access unit em length-prefixed, sem os parametros (vão no hvcC). */
+    /** Junta os NALs do access unit em length-prefixed, sem os parametros (vao no hvcC/avcC). */
     private fun buildSample(nals: List<ByteArray>): ByteArray? {
         val baos = ByteArrayOutputStream()
         for (nal in nals) {
             if (nal.size < 2) continue
-            val type = (nal[0].toInt() ushr 1) and 0x3F
-            if (type == 32 || type == 33 || type == 34) continue
+            if (avc) {
+                // SPS (7), PPS (8) e AUD (9) vao no avcC / nao fazem parte da amostra.
+                val type = nal[0].toInt() and 0x1F
+                if (type == 7 || type == 8 || type == 9) continue
+            } else {
+                val type = (nal[0].toInt() ushr 1) and 0x3F
+                if (type == 32 || type == 33 || type == 34) continue
+            }
             baos.write(u32(nal.size.toLong()))
             baos.write(nal)
         }
@@ -81,8 +93,12 @@ class Mp4Muxer(
     private fun isKeyframe(nals: List<ByteArray>): Boolean {
         for (nal in nals) {
             if (nal.size < 2) continue
-            val type = (nal[0].toInt() ushr 1) and 0x3F
-            if (type in 16..21) return true
+            if (avc) {
+                if ((nal[0].toInt() and 0x1F) == 5) return true
+            } else {
+                val type = (nal[0].toInt() ushr 1) and 0x3F
+                if (type in 16..21) return true
+            }
         }
         return false
     }
@@ -112,35 +128,14 @@ class Mp4Muxer(
     private fun buildMoov(): ByteArray {
         val duration = times.lastOrNull() ?: 0L
 
-        val hvcc = ByteArrayOutputStream()
-        hvcc.write(1)
-        val ptl = ByteArray(12)
-        System.arraycopy(sps, 3, ptl, 0, 12.coerceAtMost(sps.size - 3))
-        hvcc.write(ptl)
-        hvcc.write(u16(0xF000))
-        hvcc.write(0xFC)
-        hvcc.write(0xFC or 1)
-        hvcc.write(0xF8)
-        hvcc.write(0xF8)
-        hvcc.write(u16(0))
-        val subLayerByte = if (sps.size > 2) sps[2].toInt() and 0xFF else 0
-        val numLayers = ((subLayerByte shr 3) and 0x07) + 1
-        val nested = subLayerByte and 1
-        hvcc.write((numLayers and 7) shl 3 or (nested shl 2) or 3)
-        hvcc.write(3)
-        for ((type, nal) in listOf(32 to vps, 33 to sps, 34 to pps)) {
-            hvcc.write(0x80 or type)
-            hvcc.write(u16(1))
-            hvcc.write(u16(nal.size))
-            hvcc.write(nal)
-        }
+        val config = if (avc) avcCBox() else hvcCBox()
 
         val visual = ByteArrayOutputStream()
         visual.write(ByteArray(6))
         visual.write(u16(1))
         visual.write(ByteArray(16))
-        visual.write(u16(width))
-        visual.write(u16(height))
+        visual.write(u16(vWidth))
+        visual.write(u16(vHeight))
         visual.write(u32(0x00480000))
         visual.write(u32(0x00480000))
         visual.write(u32(0))
@@ -148,9 +143,10 @@ class Mp4Muxer(
         visual.write(ByteArray(32))
         visual.write(u16(0x0018))
         visual.write(u16(0xFFFF))
-        visual.write(box("hvcC", hvcc.toByteArray()))
+        visual.write(config)
 
-        val stsd = fullBox("stsd", 0, 0, u32(1) + box("hvc1", visual.toByteArray()))
+        val entry = if (avc) "avc1" else "hvc1"
+        val stsd = fullBox("stsd", 0, 0, u32(1) + box(entry, visual.toByteArray()))
 
         // stts com run-length
         val entries = ArrayList<Pair<Int, Long>>()
@@ -199,7 +195,7 @@ class Mp4Muxer(
             "tkhd", 0, 7,
             u32(0) + u32(0) + u32(1) + u32(0) + u32(durMs) + ByteArray(8) +
                 u16(0) + u16(0) + u16(0) + u16(0) + matrix +
-                u32((width.toLong() shl 16)) + u32((height.toLong() shl 16))
+                u32((vWidth.toLong() shl 16)) + u32((vHeight.toLong() shl 16))
         )
         val trak = box("trak", tkhd + mdia)
 
@@ -209,6 +205,51 @@ class Mp4Muxer(
                 ByteArray(10) + matrix + ByteArray(24) + u32(2)
         )
         return box("moov", mvhd + trak)
+    }
+
+    /** Box hvcC: VPS/SPS/PPS + perfil HEVC extraido do SPS. */
+    private fun hvcCBox(): ByteArray {
+        val v = requireNotNull(vps) { "HEVC sem VPS" }
+        val hvcc = ByteArrayOutputStream()
+        hvcc.write(1)
+        val ptl = ByteArray(12)
+        System.arraycopy(sps, 3, ptl, 0, 12.coerceAtMost(sps.size - 3))
+        hvcc.write(ptl)
+        hvcc.write(u16(0xF000))
+        hvcc.write(0xFC)
+        hvcc.write(0xFC or 1)
+        hvcc.write(0xF8)
+        hvcc.write(0xF8)
+        hvcc.write(u16(0))
+        val subLayerByte = if (sps.size > 2) sps[2].toInt() and 0xFF else 0
+        val numLayers = ((subLayerByte shr 3) and 0x07) + 1
+        val nested = subLayerByte and 1
+        hvcc.write((numLayers and 7) shl 3 or (nested shl 2) or 3)
+        hvcc.write(3)
+        for ((type, nal) in listOf(32 to v, 33 to sps, 34 to pps)) {
+            hvcc.write(0x80 or type)
+            hvcc.write(u16(1))
+            hvcc.write(u16(nal.size))
+            hvcc.write(nal)
+        }
+        return box("hvcC", hvcc.toByteArray())
+    }
+
+    /** Box avcC: perfil/nivel do SPS + SPS/PPS (ISO/IEC 14496-15). */
+    private fun avcCBox(): ByteArray {
+        val avcc = ByteArrayOutputStream()
+        avcc.write(1) // configurationVersion
+        avcc.write(if (sps.size > 1) sps[1].toInt() and 0xFF else 0x42) // AVCProfileIndication
+        avcc.write(if (sps.size > 2) sps[2].toInt() and 0xFF else 0xE0) // profile_compatibility
+        avcc.write(if (sps.size > 3) sps[3].toInt() and 0xFF else 0x1F) // AVCLevelIndication
+        avcc.write(0xFF) // 6 bits reservados + lengthSizeMinusOne = 3
+        avcc.write(0xE1) // 3 bits reservados + numOfSequenceParameterSets = 1
+        avcc.write(u16(sps.size))
+        avcc.write(sps)
+        avcc.write(1) // numOfPictureParameterSets
+        avcc.write(u16(pps.size))
+        avcc.write(pps)
+        return box("avcC", avcc.toByteArray())
     }
 
     private fun matrix(): ByteArray {

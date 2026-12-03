@@ -46,6 +46,13 @@ class RtspClient(
         /** Payload RTP de audio (G.711 etc). payloadType segue a RFC 3551. */
         fun onAudio(payload: ByteArray, payloadType: Int, rtpTimestamp: Long) {}
 
+        /**
+         * Codec do video decidido pelos primeiros pacotes: true = H.264 (AVC).
+         * [sps]/[pps]/[vps] vem do SDP (sprop-parameter-sets) quando a camera
+         * anuncia os parametros por la em vez de manda-los no fluxo.
+         */
+        fun onVideoCodec(avc: Boolean, sps: ByteArray? = null, pps: ByteArray? = null, vps: ByteArray? = null) {}
+
         /** Codigo RTSP da resposta ao ultimo PTZ (200 = aceito). */
         fun onPtzResult(code: Int) {}
     }
@@ -63,6 +70,8 @@ class RtspClient(
         private const val MAX_RETRY_DELAY_MS = 10_000L
         /** Sessao que durou isso conta como "estava boa": zera o contador. */
         private const val STABLE_SESSION_MS = 30_000L
+        /** Teto de pacotes guardados esperando o veredito de codec. */
+        private const val MAX_PENDING_VIDEO = 48
     }
 
     @Volatile private var running = false
@@ -76,7 +85,14 @@ class RtspClient(
     @Volatile private var lastRequestCseq = -1
     @Volatile private var lastPtzCseq = -1
     @Volatile private var lastKeepAliveCseq = -1
-    private var depacketizer = HevcDepacketizer()
+    private var depacketizer: VideoDepacketizer = HevcDepacketizer()
+    /** SPS/PPS/VPS anunciados no SDP (base64), usados como CSD inicial. */
+    private var sdpSps: ByteArray? = null
+    private var sdpPps: ByteArray? = null
+    private var sdpVps: ByteArray? = null
+    /** Pacotes recebidos antes do veredito do codec (reproduzidos em ordem). */
+    private val pendingVideo = ArrayList<Triple<ByteArray, Boolean, Long>>()
+    private var codecLocked = false
     /** Diz no relatorio se a camera manda H.265 ou H.264 (ver CodecProbe). */
     private var videoProbe = CodecProbe()
     private var firstPacketLogged = false
@@ -217,6 +233,9 @@ class RtspClient(
     /** Uma sessao do inicio ao fim: TCP, SETUP, PLAY e o laco de stream. */
     private fun connectAndStream() {
         session = ""
+        sdpSps = null
+        sdpPps = null
+        sdpVps = null
         Log.i(TAG, "conectando tcp $host:$port")
         connect()
 
@@ -241,6 +260,7 @@ class RtspClient(
                 YooLog.add("INFO", "RTSP", "DESCRIBE -> $code")
                 if (code == 200 && sdp.isNotBlank()) {
                     val tracks = parseSdpTracks(sdp)
+                    parseSprop(sdp)
                     videoUrl = tracks.video
                     audioUrl = tracks.audio
                     Log.i(TAG, "SDP video=$videoUrl audio=$audioUrl")
@@ -300,6 +320,8 @@ class RtspClient(
 
         // Cada tentativa e uma sessao nova: o probe recomeca a votacao.
         videoProbe = CodecProbe()
+        pendingVideo.clear()
+        codecLocked = false
         firstPacketLogged = false
         listener.onConnected()
         YooLog.add("INFO", "RTSP", "conectado (SETUP OK, PLAY enviado)")
@@ -447,6 +469,35 @@ class RtspClient(
         }
         return Tracks(video, audio)
     }
+
+    /**
+     * Extrai os parametros do SDP:
+     *  - H.264: `a=fmtp:<pt> ... sprop-parameter-sets=<b64 SPS>,<b64 PPS>`
+     *  - HEVC : `a=fmtp:<pt> ... sprop-vps=<b64>;sprop-sps=<b64>;sprop-pps=<b64>`
+     * Valores sao NAL units completos (com o header), so sem start code.
+     */
+    private fun parseSprop(sdp: String) {
+        for (raw in sdp.lineSequence()) {
+            val line = raw.trim()
+            if (!line.startsWith("a=fmtp:")) continue
+            Regex("sprop-parameter-sets=([^;\\s]+)").find(line)?.let { m ->
+                val parts = m.groupValues[1].split(',')
+                if (parts.size >= 2) {
+                    sdpSps = decodeBase64(parts[0])
+                    sdpPps = decodeBase64(parts[1])
+                }
+            }
+            Regex("sprop-vps=([^;\\s]+)").find(line)?.let { sdpVps = decodeBase64(it.groupValues[1]) }
+            Regex("sprop-sps=([^;\\s]+)").find(line)?.let { sdpSps = decodeBase64(it.groupValues[1]) }
+            Regex("sprop-pps=([^;\\s]+)").find(line)?.let { sdpPps = decodeBase64(it.groupValues[1]) }
+        }
+        if (sdpSps != null || sdpPps != null) {
+            YooLog.add("INFO", "RTSP", "SDP traz parametros do codec (CSD inicial)")
+        }
+    }
+
+    private fun decodeBase64(v: String): ByteArray? =
+        runCatching { android.util.Base64.decode(v, android.util.Base64.DEFAULT) }.getOrNull()
 
     private fun absoluteUrl(control: String): String? {
         if (control.isEmpty() || control == "*") return null
@@ -672,21 +723,50 @@ class RtspClient(
             return
         }
 
-        if (!firstPacketLogged && payloadLen > 0) {
+        if (payloadLen <= 0) return
+        if (!firstPacketLogged) {
             firstPacketLogged = true
             YooLog.add("INFO", "RTSP", "1o pacote de video: pt=$payloadType ${payloadLen}B")
         }
-        // Heuristica de codec: se for H.264, avisa no relatorio em vez de
-        // entregar lixo ao MediaCodec HEVC (tela preta com audio).
-        when (videoProbe.observe(payload[0].toInt(), payloadLen)) {
-            CodecProbe.Codec.AVC ->
-                YooLog.add("ERROR", "RTSP", "camera manda H.264 (AVC); este app so decodifica HEVC -> tela preta com audio")
-            CodecProbe.Codec.HEVC ->
-                YooLog.add("INFO", "RTSP", "codec do video: HEVC (H.265)")
-            else -> Unit
+
+        // Ainda nao sabemos se a camera manda H.265 ou H.264: os primeiros
+        // pacotes (SPS/PPS/IDR) ficam guardados e sao remontados em ordem
+        // assim que o probe fecha o veredito.
+        if (!codecLocked) {
+            val verdict = videoProbe.observe(payload[0].toInt(), payloadLen)
+            if (verdict != null) {
+                lockCodec(verdict)
+            } else if (pendingVideo.size >= MAX_PENDING_VIDEO) {
+                // Stream sem cabecalho reconhecivel: mantem o comportamento
+                // antigo (HEVC) em vez de travar a tela para sempre.
+                YooLog.add("WARN", "RTSP", "codec indeterminado; assumindo HEVC")
+                lockCodec(CodecProbe.Codec.HEVC)
+            } else {
+                pendingVideo.add(Triple(payload, marker, ts))
+                return
+            }
         }
 
-        val unit = depacketizer.onRtpPayload(payload, payloadLen, marker, ts) ?: return
+        emit(depacketizer.onRtpPayload(payload, payloadLen, marker, ts))
+    }
+
+    /** Fecha o veredito do codec e remonta o que chegou antes dele. */
+    private fun lockCodec(codec: CodecProbe.Codec) {
+        codecLocked = true
+        val avc = codec == CodecProbe.Codec.AVC
+        depacketizer = if (avc) AvcDepacketizer() else HevcDepacketizer()
+        YooLog.add("INFO", "RTSP", if (avc) "codec do video: AVC (H.264)" else "codec do video: HEVC (H.265)")
+        val sps = sdpSps
+        val pps = sdpPps
+        val vps = if (avc) null else sdpVps
+        listener.onVideoCodec(avc, sps, pps, vps)
+        val pending = pendingVideo.toList()
+        pendingVideo.clear()
+        for ((p, m, t) in pending) emit(depacketizer.onRtpPayload(p, p.size, m, t))
+    }
+
+    private fun emit(unit: AccessUnit?) {
+        if (unit == null) return
         if (auCount++ == 0) Log.i(TAG, "primeiro access unit recebido (${unit.nals.size} NALs)")
         lastAuMs = System.currentTimeMillis()
 

@@ -9,7 +9,11 @@ import java.nio.ByteBuffer
 import java.util.ArrayDeque
 
 /**
- * Decodifica HEVC e joga no Surface (TextureView).
+ * Decodifica HEVC ou H.264 e joga no Surface (TextureView).
+ *
+ * O codec vem do RtspClient (CodecProbe) antes do primeiro access unit: as
+ * cameras dessa linha mandam um dos dois, e o decoder precisa do MIME e do CSD
+ * certos (HEVC: VPS+SPS+PPS; AVC: SPS+PPS).
  *
  * REGRA DE OURO: o MediaCodec e tocado SO pela thread `hevc-decoder`.
  *
@@ -31,6 +35,8 @@ class VideoDecoder(
     @Volatile private var codec: MediaCodec? = null
     private var surface: Surface? = null
     private var reconfigure = false
+    /** true = H.264/AVC; false = HEVC. Definido pelo RtspClient antes do 1o AU. */
+    @Volatile private var avc = false
     private var vps: ByteArray? = null
     private var sps: ByteArray? = null
     private var pps: ByteArray? = null
@@ -90,19 +96,60 @@ class VideoDecoder(
         }
     }
 
+    /**
+     * Codec decidido pelo RtspClient (CodecProbe). Chamado antes de alimentar
+     * o primeiro access unit; se mudar no meio da sessao, o codec e refeito.
+     */
+    fun setCodec(isAvc: Boolean) {
+        synchronized(lock) {
+            if (avc == isAvc) return
+            avc = isAvc
+            vps = null
+            sps = null
+            pps = null
+            reconfigure = true
+            waitingKeyframe = true
+            waitingSince = System.currentTimeMillis()
+            YooLog.add("INFO", "DEC", if (isAvc) "codec AVC (H.264)" else "codec HEVC (H.265)")
+            lock.notifyAll()
+        }
+    }
+
+    /** CSD vindo do SDP (sprop-parameter-sets), antes de qualquer access unit. */
+    fun setCsd(sps: ByteArray, pps: ByteArray, vps: ByteArray?) {
+        synchronized(lock) {
+            this.sps = sps
+            this.pps = pps
+            this.vps = vps
+            reconfigure = true
+            waitingKeyframe = true
+            waitingSince = System.currentTimeMillis()
+            lock.notifyAll()
+        }
+    }
+
     fun feed(nals: List<ByteArray>, ptsUs: Long) {
         synchronized(lock) {
             var newCsd = false
             var keyframe = false
             for (nal in nals) {
                 if (nal.size < 2) continue
-                when ((nal[0].toInt() ushr 1) and 0x3F) {
-                    32 -> if (!nal.contentEquals(vps)) { vps = nal; newCsd = true }
-                    33 -> if (!nal.contentEquals(sps)) { sps = nal; newCsd = true }
-                    34 -> if (!nal.contentEquals(pps)) { pps = nal; newCsd = true }
-                    19, 20, 21 -> keyframe = true // IDR_W_RADL / IDR_N_LP / CRA
+                if (avc) {
+                    when (nal[0].toInt() and 0x1F) {
+                        7 -> if (!nal.contentEquals(sps)) { sps = nal; newCsd = true }
+                        8 -> if (!nal.contentEquals(pps)) { pps = nal; newCsd = true }
+                        5 -> keyframe = true // IDR
+                    }
+                } else {
+                    when ((nal[0].toInt() ushr 1) and 0x3F) {
+                        32 -> if (!nal.contentEquals(vps)) { vps = nal; newCsd = true }
+                        33 -> if (!nal.contentEquals(sps)) { sps = nal; newCsd = true }
+                        34 -> if (!nal.contentEquals(pps)) { pps = nal; newCsd = true }
+                        19, 20, 21 -> keyframe = true // IDR_W_RADL / IDR_N_LP / CRA
+                    }
                 }
             }
+            val csdOk = if (avc) sps != null && pps != null else vps != null && sps != null && pps != null
             // CSD novo no meio do stream (camera reiniciou/reconectou): a thread
             // de decode descarta o codec e reconfigura; ate um IDR novo, frame
             // sem referencia sairia todo errado.
@@ -111,7 +158,7 @@ class VideoDecoder(
                 waitingKeyframe = true
                 waitingSince = System.currentTimeMillis()
             }
-            if (vps == null || sps == null || pps == null) return
+            if (!csdOk) return
             if (surface == null) return
             if (waitingKeyframe) {
                 val waited = System.currentTimeMillis() - waitingSince
@@ -249,27 +296,44 @@ class VideoDecoder(
     }
 
     private fun configure(surf: Surface) {
+        val isAvc = avc
         val csdParts = synchronized(lock) {
-            val v = vps
-            val s = sps
-            val p = pps
-            if (v == null || s == null || p == null) null else Triple(v, s, p)
+            if (isAvc) {
+                val s = sps
+                val p = pps
+                if (s == null || p == null) null else Triple(null, s, p)
+            } else {
+                val v = vps
+                val s = sps
+                val p = pps
+                if (v == null || s == null || p == null) null else Triple(v, s, p)
+            }
         } ?: return
-        val v = csdParts.first
-        val s = csdParts.second
-        val p = csdParts.third
         var c: MediaCodec? = null
         try {
-            c = MediaCodec.createDecoderByType(MediaFormat.MIMETYPE_VIDEO_HEVC)
-            val format = MediaFormat.createVideoFormat(MediaFormat.MIMETYPE_VIDEO_HEVC, WIDTH, HEIGHT)
-            // HEVC: csd-0 = VPS+SPS+PPS juntos (AnnexB), como o MediaCodec espera.
-            val csd = withStartCode(v) + withStartCode(s) + withStartCode(p)
-            format.setByteBuffer("csd-0", ByteBuffer.wrap(csd))
-            c.configure(format, surf, null, 0)
-            c.start()
-            codec = c
-            firstFrame = true
-            Log.i(TAG, "decoder HEVC configurado")
+            if (isAvc) {
+                c = MediaCodec.createDecoderByType(MediaFormat.MIMETYPE_VIDEO_AVC)
+                val format = MediaFormat.createVideoFormat(MediaFormat.MIMETYPE_VIDEO_AVC, WIDTH, HEIGHT)
+                // AVC: csd-0 = SPS, csd-1 = PPS (AnnexB, com start code).
+                format.setByteBuffer("csd-0", ByteBuffer.wrap(withStartCode(csdParts.second)))
+                format.setByteBuffer("csd-1", ByteBuffer.wrap(withStartCode(csdParts.third)))
+                c.configure(format, surf, null, 0)
+                c.start()
+                codec = c
+                firstFrame = true
+                Log.i(TAG, "decoder AVC configurado")
+            } else {
+                c = MediaCodec.createDecoderByType(MediaFormat.MIMETYPE_VIDEO_HEVC)
+                val format = MediaFormat.createVideoFormat(MediaFormat.MIMETYPE_VIDEO_HEVC, WIDTH, HEIGHT)
+                // HEVC: csd-0 = VPS+SPS+PPS juntos (AnnexB), como o MediaCodec espera.
+                val csd = withStartCode(csdParts.first!!) + withStartCode(csdParts.second) + withStartCode(csdParts.third)
+                format.setByteBuffer("csd-0", ByteBuffer.wrap(csd))
+                c.configure(format, surf, null, 0)
+                c.start()
+                codec = c
+                firstFrame = true
+                Log.i(TAG, "decoder HEVC configurado")
+            }
         } catch (t: Throwable) {
             runCatching { c?.release() }
             codec = null

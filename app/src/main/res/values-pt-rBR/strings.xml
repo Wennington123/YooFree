@@ -27,7 +27,7 @@
     <string name="status_wait_video">Aguarde o vídeo iniciar para gravar</string>
     <string name="status_recording">Gravando: %1$s</string>
     <string name="status_recording_error">Erro ao gravar: %1$s</string>
-    <string name="status_connected">Conectado — vídeo HEVC</string>
+    <string name="status_connected">Conectado</string>
     <string name="status_disconnected">Desconectado</string>
     <string name="status_stream_lost">Conexão caiu — tentando de novo…</string>
     <string name="status_reconnecting">Reconectando em %1$ds (%2$d/%3$d)…</string>

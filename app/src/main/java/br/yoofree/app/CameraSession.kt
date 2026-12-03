@@ -32,6 +32,8 @@ class CameraSession(
     private var vps: ByteArray? = null
     private var sps: ByteArray? = null
     private var pps: ByteArray? = null
+    /** true = camera manda H.264; false = HEVC (decidido pelo CodecProbe). */
+    @Volatile private var avc = false
 
     /** Avisa a UI no primeiro frame realmente decodificado (badge AO VIVO). */
     var onFirstFrame: (() -> Unit)? = null
@@ -74,6 +76,17 @@ class CameraSession(
         audio.feed(payload, payloadType, rtpTimestamp)
     }
 
+    override fun onVideoCodec(avc: Boolean, sps: ByteArray?, pps: ByteArray?, vps: ByteArray?) {
+        this.avc = avc
+        this.vps = vps
+        this.sps = sps
+        this.pps = pps
+        decoder.setCodec(avc)
+        // Nem toda camera manda SPS/PPS no fluxo; quando o SDP anuncia
+        // (sprop-parameter-sets), o decoder ja pode configurar antes do 1o AU.
+        if (sps != null && pps != null) decoder.setCsd(sps, pps, vps)
+    }
+
     override fun onPtzResult(code: Int) {
         if (code >= 400) onState(res.getString(R.string.status_ptz_refused, code))
     }
@@ -100,14 +113,17 @@ class CameraSession(
         val v = vps
         val s = sps
         val p = pps
-        if (v == null || s == null || p == null) {
+        val csdOk = if (avc) s != null && p != null else v != null && s != null && p != null
+        if (!csdOk) {
             onState(res.getString(R.string.status_wait_video))
             return false
         }
         val dir = File(context.getExternalFilesDir(null), "YooFree").apply { mkdirs() }
         val name = "YooFree_" + SimpleDateFormat("yyyyMMdd_HHmmss", Locale.US).format(Date()) + ".mp4"
         return try {
-            muxer = Mp4Muxer(File(dir, name), v, s, p, onError = { onState(it) })
+            muxer = Mp4Muxer(
+                File(dir, name), s!!, p!!, avc = avc, vps = v, onError = { onState(it) }
+            )
             onState(res.getString(R.string.status_recording, name))
             true
         } catch (t: Throwable) {
@@ -149,13 +165,20 @@ class CameraSession(
             firstFrameSent = true
             onFirstFrame?.invoke()
         }
-        if (vps == null || sps == null || pps == null) {
+        if (sps == null || pps == null || (!avc && vps == null)) {
             for (nal in nals) {
                 if (nal.size < 2) continue
-                when ((nal[0].toInt() ushr 1) and 0x3F) {
-                    32 -> if (vps == null) vps = nal
-                    33 -> if (sps == null) sps = nal
-                    34 -> if (pps == null) pps = nal
+                if (avc) {
+                    when (nal[0].toInt() and 0x1F) {
+                        7 -> if (sps == null) sps = nal
+                        8 -> if (pps == null) pps = nal
+                    }
+                } else {
+                    when ((nal[0].toInt() ushr 1) and 0x3F) {
+                        32 -> if (vps == null) vps = nal
+                        33 -> if (sps == null) sps = nal
+                        34 -> if (pps == null) pps = nal
+                    }
                 }
             }
         }
