@@ -1,0 +1,1 @@
+Câmeras que enviam H.264 agora mostram vídeo: o app detecta o codec pelos primeiros pacotes e escolhe o depacketizer e o decoder certos (antes, câmeras H.264 ficavam com tela preta e áudio). A gravação também funciona nessas câmeras (MP4 H.264), com a resolução real lida do stream. O selo de status não diz mais HEVC quando a câmera manda H.264.

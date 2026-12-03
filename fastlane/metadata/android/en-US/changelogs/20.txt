@@ -1,0 +1,1 @@
+Cameras that send H.264 now show video: the app detects the codec from the first packets and picks the right depacketizer and decoder (before, H.264 cameras showed a black screen with audio). Recording also works on those cameras (H.264 MP4) with the real resolution read from the stream. The status badge no longer says HEVC when the camera is sending H.264.
