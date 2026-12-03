@@ -85,6 +85,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -120,6 +121,7 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import br.yoofree.app.CameraViewModel
 import br.yoofree.app.R
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 
 @Composable
 fun YooFreeApp(onThemeMode: (ThemeMode) -> Unit = {}) {
@@ -983,6 +985,10 @@ private fun SettingsSheet(
     }
     val pixKey = "8eb4ec02-4a67-42b1-b3dc-6243efcd426a"
     var selectedMode by remember { mutableStateOf(ThemeMode.fromId(prefs.getString("theme", null))) }
+    val scope = rememberCoroutineScope()
+    var checkingUpdate by remember { mutableStateOf(false) }
+    var updateStatus by remember { mutableStateOf<String?>(null) }
+    var updateVersion by remember { mutableStateOf<String?>(null) }
 
     ModalBottomSheet(
         onDismissRequest = onDismiss,
@@ -1168,6 +1174,48 @@ private fun SettingsSheet(
 
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text(stringResource(R.string.version_line, version), color = TextHigh, style = MaterialTheme.typography.labelMedium)
+                OutlinedButton(
+                    enabled = !checkingUpdate,
+                    onClick = {
+                        checkingUpdate = true
+                        updateStatus = null
+                        scope.launch {
+                            br.yoofree.app.net.UpdateChecker.check()
+                                .onSuccess { update ->
+                                    checkingUpdate = false
+                                    updateVersion = update?.version
+                                    updateStatus = if (update == null) {
+                                        context.getString(R.string.update_uptodate)
+                                    } else {
+                                        context.getString(R.string.update_available, update.version)
+                                    }
+                                }
+                                .onFailure {
+                                    checkingUpdate = false
+                                    updateVersion = null
+                                    updateStatus = context.getString(R.string.update_failed)
+                                }
+                        }
+                    },
+                    shape = CircleShape,
+                ) {
+                    Text(stringResource(if (checkingUpdate) R.string.update_checking else R.string.update_check))
+                }
+                updateStatus?.let {
+                    Text(it, color = TextLow, style = MaterialTheme.typography.bodySmall)
+                }
+                updateVersion?.let {
+                    Button(
+                        onClick = {
+                            runCatching {
+                                context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(br.yoofree.app.net.UpdateChecker.APK_URL)))
+                            }.onFailure {
+                                Toast.makeText(context, context.getString(R.string.toast_no_browser), Toast.LENGTH_SHORT).show()
+                            }
+                        },
+                        shape = CircleShape,
+                    ) { Text(stringResource(R.string.update_download)) }
+                }
                 Text(
                     stringResource(R.string.license_line),
                     color = TextLow,

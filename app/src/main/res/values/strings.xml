@@ -91,6 +91,12 @@
     <string name="action_send_report">Send failure report</string>
     <string name="toast_no_browser">No browser available to open the issue</string>
 
+    <string name="update_check">Check for updates</string>
+    <string name="update_checking">Checking…</string>
+    <string name="update_uptodate">You are on the latest version.</string>
+    <string name="update_available">Version %1$s is available.</string>
+    <string name="update_download">Download</string>
+    <string name="update_failed">Could not check for updates (offline?).</string>
     <string name="version_line">YooFree v%1$s</string>
     <string name="license_line">GPL-3.0 — no cloud, no account, no ads.</string>
     <string name="link_site">Official site: yoofree.qd.je</string>

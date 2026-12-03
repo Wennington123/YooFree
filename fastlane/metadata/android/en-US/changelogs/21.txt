@@ -1,0 +1,1 @@
+New in Settings: "Check for updates" asks GitHub (only when you tap it) whether there is a newer YooFree and opens the APK if there is. Handy for people who installed the APK directly and do not get F-Droid notifications.

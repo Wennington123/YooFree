@@ -1,0 +1,1 @@
+Novo em Configurações: "Verificar atualização" consulta o GitHub (só quando você toca) e, se houver versão nova, abre o APK. Útil para quem instalou o APK direto e não recebe o aviso do F-Droid.

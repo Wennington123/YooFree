@@ -91,6 +91,12 @@
     <string name="action_send_report">Enviar relatório de falhas</string>
     <string name="toast_no_browser">Sem navegador para abrir a issue</string>
 
+    <string name="update_check">Verificar atualização</string>
+    <string name="update_checking">Verificando…</string>
+    <string name="update_uptodate">Você está na versão mais recente.</string>
+    <string name="update_available">A versão %1$s está disponível.</string>
+    <string name="update_download">Baixar</string>
+    <string name="update_failed">Não foi possível verificar (sem internet?).</string>
     <string name="version_line">YooFree v%1$s</string>
     <string name="license_line">GPL-3.0 — sem nuvem, sem conta, sem anúncios.</string>
     <string name="link_site">Site oficial: yoofree.qd.je</string>
