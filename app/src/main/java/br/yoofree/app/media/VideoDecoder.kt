@@ -11,17 +11,26 @@ import java.util.ArrayDeque
 /**
  * Decodifica HEVC e joga no Surface (TextureView).
  *
- * Um UNICO lock protege tudo (fila + codec). Evita inversao de ordem de locks
- * entre a thread do RTSP e a thread de decode.
+ * REGRA DE OURO: o MediaCodec e tocado SO pela thread `hevc-decoder`.
+ *
+ * Antes, setSurface()/feed() chamavam o codec segurando o lock, que a thread de
+ * decode mantinha durante dequeueInputBuffer(10_000):
+ *  - a main (listener da TextureView) ficava presa ate 10s -> ANR;
+ *  - release() de fora da thread de decode -> "Pending dequeue input buffer
+ *    request cancelled" e "Invalid to call at Released state" (issues #4/#17).
+ * Agora setSurface()/feed() so publicam estado e acordam a thread; quem cria,
+ * usa e libera o codec e sempre ela.
  */
 class VideoDecoder(
     private val onError: (String) -> Unit
 ) {
     private val lock = Object()
     private val queue = ArrayDeque<Pair<ByteArray, Long>>()
-    private var codec: MediaCodec? = null
-    private var configured = false
+
+    // Estado do codec: escrito apenas pela thread de decode, lido com lock.
+    @Volatile private var codec: MediaCodec? = null
     private var surface: Surface? = null
+    private var reconfigure = false
     private var vps: ByteArray? = null
     private var sps: ByteArray? = null
     private var pps: ByteArray? = null
@@ -32,12 +41,17 @@ class VideoDecoder(
     // gera imagem "quebrada" (artefatos de predict sem base).
     private var waitingKeyframe = true
     private var waitingSince = 0L
+    private var lastOverflowLog = 0L
 
     private val startCode = byteArrayOf(0, 0, 0, 1)
 
     fun start() {
         if (running) return
         running = true
+        synchronized(lock) {
+            waitingKeyframe = true
+            waitingSince = System.currentTimeMillis()
+        }
         Thread(::decodeLoop, "hevc-decoder").apply { isDaemon = true }.start()
     }
 
@@ -45,31 +59,34 @@ class VideoDecoder(
         running = false
         synchronized(lock) {
             queue.clear()
-            releaseCodec()
             lock.notifyAll()
         }
+        // O codec NAO e liberado aqui: quem libera e a thread de decode ao sair.
     }
 
-    private fun releaseCodec() {
-        runCatching { codec?.stop() }
-        runCatching { codec?.release() }
-        codec = null
-        configured = false
-    }
-
+    /** Publica a surface nova; a thread de decode troca o codec sozinha. */
     fun setSurface(newSurface: Surface?) {
         synchronized(lock) {
             if (surface === newSurface) return
             surface = newSurface
+            reconfigure = true
             YooLog.add("INFO", "DEC", if (newSurface != null) "surface anexada" else "surface removida")
-            releaseCodec()
             firstFrame = true
             waitingKeyframe = true
             waitingSince = System.currentTimeMillis()
-            if (newSurface != null && vps != null && sps != null && pps != null) {
-                configureInternal()
-            }
             lock.notifyAll()
+        }
+    }
+
+    /**
+     * Sessao RTSP nova (reconexao): descarta o que sobrou e espera um IDR novo.
+     * O que ja esta na tela fica la ate o proximo quadro — nao pisca preto.
+     */
+    fun restartStream() {
+        synchronized(lock) {
+            queue.clear()
+            waitingKeyframe = true
+            waitingSince = System.currentTimeMillis()
         }
     }
 
@@ -86,19 +103,16 @@ class VideoDecoder(
                     19, 20, 21 -> keyframe = true // IDR_W_RADL / IDR_N_LP / CRA
                 }
             }
-            // CSD mudou no meio do stream (camera reiniciou/resolveu trocar):
-            // descarta o codec; reconfigura com o CSD novo abaixo. Enquanto o
-            // codec novo nao decodifica um IDR, imagem nova vai sair toda errada
-            // (P-frame sem referencia) -> marca espera por keyframe.
-            if (newCsd && configured) {
-                releaseCodec()
+            // CSD novo no meio do stream (camera reiniciou/reconectou): a thread
+            // de decode descarta o codec e reconfigura; ate um IDR novo, frame
+            // sem referencia sairia todo errado.
+            if (newCsd) {
+                reconfigure = true
                 waitingKeyframe = true
                 waitingSince = System.currentTimeMillis()
             }
-            if (!configured && surface != null && vps != null && sps != null && pps != null) {
-                configureInternal()
-            }
-            if (!configured) return
+            if (vps == null || sps == null || pps == null) return
+            if (surface == null) return
             if (waitingKeyframe) {
                 val waited = System.currentTimeMillis() - waitingSince
                 if (!keyframe && waited < KEYFRAME_TIMEOUT_MS) return
@@ -112,8 +126,7 @@ class VideoDecoder(
                 queue.clear() // IDR novo: joga fora fila atrasada
             }
             // Backpressure: fila quase cheia -> descarta NALs novos SEM zerar a
-            // fila nem exigir IDR. Preserva a continuidade do decode; o
-            // drainOutputs (chamado sempre, mesmo com fila vazia) esvazia aos poucos.
+            // fila nem exigir IDR. Preserva a continuidade do decode.
             if (queue.size >= MAX_QUEUE) {
                 if (System.currentTimeMillis() - lastOverflowLog > 5_000L) {
                     Log.w(TAG, "fila cheia (${queue.size}); descartando quadros ate drenar")
@@ -127,8 +140,6 @@ class VideoDecoder(
         }
     }
 
-    private var lastOverflowLog = 0L
-
     private fun buildAnnexB(nals: List<ByteArray>): ByteArray {
         var size = 0
         for (nal in nals) size += startCode.size + nal.size
@@ -141,27 +152,138 @@ class VideoDecoder(
         return out
     }
 
-    private fun configureInternal() {
+    private fun decodeLoop() {
+        val info = MediaCodec.BufferInfo()
+        try {
+            while (running) {
+                // 1) Reconfiguracao pendente (surface nova / CSD novo / troca de
+                //    codec apos erro): so esta thread cria e libera MediaCodec.
+                var doConfig = false
+                var cfgSurface: Surface? = null
+                synchronized(lock) {
+                    if (!running) return
+                    if (reconfigure) {
+                        reconfigure = false
+                        cfgSurface = surface
+                        doConfig = true
+                    }
+                }
+                if (doConfig) {
+                    releaseCodec()
+                    if (cfgSurface != null) configure(cfgSurface!!)
+                    continue
+                }
+
+                val c = codec
+                if (c == null) {
+                    synchronized(lock) { lock.wait(50) }
+                    continue
+                }
+
+                // Drena a saida antes de alimentar: evita acumulo de quadros
+                // prontos no codec enquanto a fila de entrada esvazia.
+                if (!drainOutputs(c, info)) continue
+
+                val hasWork = synchronized(lock) { queue.isNotEmpty() }
+                if (!hasWork) {
+                    synchronized(lock) { lock.wait(8) }
+                    continue
+                }
+
+                // FORA do lock: este dequeue pode esperar ate 10ms, nunca 10s.
+                val inIndex = try {
+                    c.dequeueInputBuffer(10_000)
+                } catch (e: Exception) {
+                    codecFailed(e, "dequeueInput")
+                    continue
+                }
+                if (inIndex < 0) continue
+
+                val item = synchronized(lock) { queue.pollFirst() }
+                if (item == null) {
+                    runCatching { c.queueInputBuffer(inIndex, 0, 0, 0, 0) }
+                    continue
+                }
+                val input = runCatching { c.getInputBuffer(inIndex) }.getOrNull()
+                if (input == null) {
+                    runCatching { c.queueInputBuffer(inIndex, 0, 0, 0, 0) }
+                    continue
+                }
+                try {
+                    input.clear()
+                    if (item.first.size > input.capacity()) {
+                        // AU maior que o buffer de entrada (nal lixo pos-desync):
+                        // descarta em vez de estourar o put e matar o decoder.
+                        Log.w(TAG, "AU ${item.first.size}B > buffer ${input.capacity()}B; descartando")
+                        YooLog.add("WARN", "DEC", "AU grande demais (${item.first.size}B); descartado")
+                        c.queueInputBuffer(inIndex, 0, 0, 0, 0)
+                    } else {
+                        input.put(item.first)
+                        c.queueInputBuffer(inIndex, 0, item.first.size, item.second, 0)
+                    }
+                } catch (e: Exception) {
+                    codecFailed(e, "queueInput")
+                    continue
+                }
+                drainOutputs(c, info)
+            }
+        } finally {
+            releaseCodec()
+            Log.i(TAG, "thread de decode encerrada")
+        }
+    }
+
+    /** Codec morreu: descarta e espera o proximo CSD reconfigurar do zero. */
+    private fun codecFailed(e: Exception, where: String) {
+        // Codec que se liberou sozinho (erro interno) responde "Invalid to call
+        // at Released state" em toda chamada seguinte. Sem este reset a thread
+        // ficava num laco de excecao e a tela congelava no ultimo quadro.
+        Log.e(TAG, "decoder falhou em $where, liberando para reconfigurar", e)
+        YooLog.add("ERROR", "DEC", "decoder: ${e.javaClass.simpleName}: ${e.message}")
+        synchronized(lock) {
+            waitingKeyframe = true
+            waitingSince = System.currentTimeMillis()
+            reconfigure = true
+        }
+        releaseCodec()
+    }
+
+    private fun configure(surf: Surface) {
+        val csdParts = synchronized(lock) {
+            val v = vps
+            val s = sps
+            val p = pps
+            if (v == null || s == null || p == null) null else Triple(v, s, p)
+        } ?: return
+        val v = csdParts.first
+        val s = csdParts.second
+        val p = csdParts.third
         var c: MediaCodec? = null
         try {
             c = MediaCodec.createDecoderByType(MediaFormat.MIMETYPE_VIDEO_HEVC)
             val format = MediaFormat.createVideoFormat(MediaFormat.MIMETYPE_VIDEO_HEVC, WIDTH, HEIGHT)
             // HEVC: csd-0 = VPS+SPS+PPS juntos (AnnexB), como o MediaCodec espera.
-            val csd = withStartCode(vps!!) + withStartCode(sps!!) + withStartCode(pps!!)
+            val csd = withStartCode(v) + withStartCode(s) + withStartCode(p)
             format.setByteBuffer("csd-0", ByteBuffer.wrap(csd))
-            c.configure(format, surface, null, 0)
+            c.configure(format, surf, null, 0)
             c.start()
             codec = c
-            configured = true
+            firstFrame = true
             Log.i(TAG, "decoder HEVC configurado")
         } catch (t: Throwable) {
             runCatching { c?.release() }
             codec = null
-            configured = false
             Log.e(TAG, "falha ao configurar", t)
             YooLog.add("ERROR", "DEC", "falha ao configurar codec: ${t.message}")
             onError("Falha ao configurar decodificador: ${t.message}")
         }
+    }
+
+    private fun releaseCodec() {
+        val c = codec ?: return
+        codec = null
+        runCatching { c.stop() }
+        runCatching { c.release() }
     }
 
     private fun withStartCode(nal: ByteArray): ByteArray {
@@ -171,89 +293,30 @@ class VideoDecoder(
         return out
     }
 
-    private fun decodeLoop() {
-        val info = MediaCodec.BufferInfo()
-        while (running) {
-            synchronized(lock) {
-                val c = if (configured) codec else null
-                if (c == null) {
-                    runCatching { lock.wait(200) }
-                    return@synchronized
-                }
-
-                try {
-                    // Sempre drena a saida primeiro: evita acumulo de quadros
-                    // prontos no codec enquanto a fila de entrada esvazia
-                    // (em uso longo sem isso o decodificador afunda).
-                    drainOutputs(c, info)
-                    if (queue.isEmpty()) {
-                        lock.wait(10)
-                    } else {
-                        runDecodeCycle(c, info)
-                        drainOutputs(c, info)
-                    }
-                } catch (e: Exception) {
-                    // Codec morreu ou entrada invalida (ex.: BufferOverflow de um
-                    // AU corrompido): SEM esse catch amplo a thread do decoder
-                    // morre calada e a tela congela no ultimo quadro, sem log.
-                    // Descarta o codec; o proximo feed com CSD reconfigura do zero.
-                    Log.e(TAG, "decoder falhou, liberando para reconfigurar", e)
-                    YooLog.add("ERROR", "DEC", "decoder: ${e.javaClass.simpleName}: ${e.message}")
-                    releaseCodec()
-                    waitingKeyframe = true
-                    waitingSince = System.currentTimeMillis()
-                }
-            }
-        }
-    }
-
-    private fun runDecodeCycle(c: MediaCodec, info: MediaCodec.BufferInfo) {
-        while (true) {
-            val inIndex = c.dequeueInputBuffer(10_000)
-            if (inIndex >= 0) {
-                val item = queue.pollFirst()
-                val input = c.getInputBuffer(inIndex)
-                if (input != null) {
-                    input.clear()
-                    if (item != null) {
-                        if (item.first.size > input.capacity()) {
-                            // AU maior que o buffer de entrada (nal lixo pos-desync):
-                            // descarta em vez de estourar o put e matar o decoder.
-                            Log.w(TAG, "AU ${item.first.size}B > buffer ${input.capacity()}B; descartando")
-                            YooLog.add("WARN", "DEC", "AU grande demais (${item.first.size}B); descartado")
-                        } else {
-                            input.put(item.first)
-                            c.queueInputBuffer(inIndex, 0, item.first.size, item.second, 0)
+    /** false = o codec falhou e a volta do laco ja vai libera-lo. */
+    private fun drainOutputs(c: MediaCodec, info: MediaCodec.BufferInfo): Boolean {
+        try {
+            while (true) {
+                val outIndex = c.dequeueOutputBuffer(info, 0)
+                when {
+                    outIndex >= 0 -> {
+                        if (firstFrame) {
+                            Log.i(TAG, "primeiro frame decodificado")
+                            YooLog.add("INFO", "DEC", "primeiro frame decodificado")
+                            firstFrame = false
                         }
-                    } else {
-                        c.queueInputBuffer(inIndex, 0, 0, 0, 0)
+                        runCatching { c.releaseOutputBuffer(outIndex, true) }
                     }
+                    outIndex == MediaCodec.INFO_OUTPUT_FORMAT_CHANGED -> {
+                        runCatching { c.outputFormat }.getOrNull()
+                            ?.let { Log.i(TAG, "formato de saida: $it") }
+                    }
+                    else -> return true
                 }
             }
-            drainOutputs(c, info)
-            // Sem buffer de entrada livre ou fila esvaziou: volta pro loop externo.
-            if (inIndex < 0 || queue.isEmpty()) return
-        }
-    }
-
-    private fun drainOutputs(c: MediaCodec, info: MediaCodec.BufferInfo) {
-        while (true) {
-            val outIndex = c.dequeueOutputBuffer(info, 0)
-            when {
-                outIndex >= 0 -> {
-                    if (firstFrame) {
-                        Log.i(TAG, "primeiro frame decodificado")
-                        YooLog.add("INFO", "DEC", "primeiro frame decodificado")
-                        firstFrame = false
-                    }
-                    runCatching { c.releaseOutputBuffer(outIndex, true) }
-                }
-                outIndex == MediaCodec.INFO_OUTPUT_FORMAT_CHANGED -> {
-                    runCatching { c.outputFormat }.getOrNull()
-                        ?.let { Log.i(TAG, "formato de saida: $it") }
-                }
-                else -> return
-            }
+        } catch (e: Exception) {
+            codecFailed(e, "drainOutput")
+            return false
         }
     }
 

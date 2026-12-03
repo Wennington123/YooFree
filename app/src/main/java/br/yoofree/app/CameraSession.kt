@@ -36,6 +36,10 @@ class CameraSession(
     /** Avisa a UI no primeiro frame realmente decodificado (badge AO VIVO). */
     var onFirstFrame: (() -> Unit)? = null
     @Volatile private var firstFrameSent = false
+    /** Stream caiu: some o badge AO VIVO ate voltar. */
+    var onLost: (() -> Unit)? = null
+    /** A sessao acabou de vez (desistiu ou o usuario desligou): libera tudo. */
+    var onEnded: (() -> Unit)? = null
 
     fun connect() {
         sawError = false
@@ -62,6 +66,9 @@ class CameraSession(
     }
 
     fun ptz(command: String) = client.sendPtz(command)
+
+    /** App em segundo plano segura as tentativas de reconexao (bateria). */
+    fun setRetryAllowed(allowed: Boolean) = client.setRetryAllowed(allowed)
 
     override fun onAudio(payload: ByteArray, payloadType: Int, rtpTimestamp: Long) {
         audio.feed(payload, payloadType, rtpTimestamp)
@@ -115,7 +122,27 @@ class CameraSession(
         muxer = null
     }
 
-    override fun onConnected() = onState(res.getString(R.string.status_connected))
+    override fun onConnected() {
+        firstFrameSent = false
+        decoder.restartStream()
+        onState(res.getString(R.string.status_connected))
+    }
+
+    /** Queda da sessao: o RtspClient ja vai tentar de novo sozinho. */
+    override fun onStreamLost() {
+        firstFrameSent = false
+        onLost?.invoke()
+    }
+
+    override fun onRetryIn(delayMs: Long, attempt: Int, max: Int) {
+        onLost?.invoke()
+        onState(res.getString(R.string.status_reconnecting, (delayMs / 1000).toInt(), attempt, max))
+    }
+
+    override fun onGaveUp() {
+        sawError = true
+        onState(res.getString(R.string.status_gave_up))
+    }
 
     override fun onAccessUnit(nals: List<ByteArray>, ptsUs: Long) {
         if (!firstFrameSent) {
@@ -148,6 +175,7 @@ class CameraSession(
 
     override fun onDisconnected() {
         if (!sawError) onState(res.getString(R.string.status_disconnected))
+        onEnded?.invoke()
     }
 }
 

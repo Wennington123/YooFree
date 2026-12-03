@@ -34,6 +34,15 @@ class RtspClient(
         fun onError(message: String, cause: Throwable?)
         fun onDisconnected()
 
+        /** A sessao caiu e vai ser refeita sozinha (nao e erro do usuario). */
+        fun onStreamLost() {}
+
+        /** Proxima tentativa em [delayMs]; [attempt] comeca em 1. */
+        fun onRetryIn(delayMs: Long, attempt: Int, max: Int) {}
+
+        /** Desistiu depois de [max] tentativas: a UI volta pro estado parado. */
+        fun onGaveUp() {}
+
         /** Payload RTP de audio (G.711 etc). payloadType segue a RFC 3551. */
         fun onAudio(payload: ByteArray, payloadType: Int, rtpTimestamp: Long) {}
 
@@ -47,10 +56,18 @@ class RtspClient(
         private const val RTP_CLOCK = 90_000L
         private const val PT_PCMU = 0
         private const val PT_PCMA = 8
+
+        /** Mesma politica do cliente desktop (desktop/yoofree/rtsp.py). */
+        const val MAX_ATTEMPTS = 5
+        private const val RETRY_STEP_MS = 2_000L
+        private const val MAX_RETRY_DELAY_MS = 10_000L
+        /** Sessao que durou isso conta como "estava boa": zera o contador. */
+        private const val STABLE_SESSION_MS = 30_000L
     }
 
     @Volatile private var running = false
     private val writeLock = Any()
+    private val retryLock = Object()
     private var socket: Socket? = null
     private var input: InputStream? = null
     private var output: OutputStream? = null
@@ -60,6 +77,9 @@ class RtspClient(
     @Volatile private var lastPtzCseq = -1
     @Volatile private var lastKeepAliveCseq = -1
     private var depacketizer = HevcDepacketizer()
+    /** Diz no relatorio se a camera manda H.265 ou H.264 (ver CodecProbe). */
+    private var videoProbe = CodecProbe()
+    private var firstPacketLogged = false
     private var firstTs = -1L
     private var auCount = 0
     @Volatile private var lastVideoTarget = ""
@@ -92,104 +112,198 @@ class RtspClient(
 
     fun stop() {
         running = false
+        synchronized(retryLock) { retryLock.notifyAll() }
         runCatching { socket?.close() }
     }
 
+    /**
+     * App em segundo plano: segura as tentativas de reconexao em vez de ficar
+     * batendo na camera de 2 em 2 segundos no bolso de quem usa.
+     */
+    @Volatile private var retryAllowed = true
+
+    fun setRetryAllowed(allowed: Boolean) {
+        retryAllowed = allowed
+        if (allowed) synchronized(retryLock) { retryLock.notifyAll() }
+    }
+
+    /**
+     * Laco de vida da sessao: conecta, transmite e, quando cai, tenta de novo
+     * com backoff de 2s a 10s (5 tentativas). Antes disso um "Socket closed"
+     * deixava a tela parada no ultimo quadro para sempre e o app ainda dizia
+     * "Conectado" (issues #4, #15, #16, #17).
+     */
     private fun runLoop() {
+        var attempt = 0
         try {
-            Log.i(TAG, "conectando tcp $host:$port")
-            connect()
-
-            // 1) SETUP direto, SEM DESCRIBE: em firmwares Yoosee/GW (HIipCamera) o
-            //    DESCRIBE cobra auth e empoisona a conexao - depois do 401, o SETUP
-            //    leva reset. OPTIONS -> SETUP -> PLAY sem auth funciona: o video vem
-            //    em /track1 e o audio em /track2 (G.711 tambem chega multiplexado).
-            //    DESCRIBE vira plano B, so pra achar tracks de firmwares exoticas.
-            var videoUrl: String? = null
-            var audioUrl: String? = null
-            val directTargets = listOf("$baseUrl/track1", baseUrl, "rtsp://$host/media/video1")
-            var (setupCode, setupResponse) = runSetup(directTargets)
-
-            if (setupCode != 200) {
-                // 2) Plano B: DESCRIBE em conexao NOVA (a atual pode ter sido fechada
-                //    pelos SETUPS recusados; e o proprio DESCRIBE pode empoisonar).
-                reconnect("direct SETUP failed")
-                runCatching {
-                    val (code, sdp) = describe()
-                    Log.i(TAG, "DESCRIBE -> $code")
-                    if (code == 200 && sdp.isNotBlank()) {
-                        val tracks = parseSdpTracks(sdp)
-                        videoUrl = tracks.video
-                        audioUrl = tracks.audio
-                        Log.i(TAG, "SDP video=$videoUrl audio=$audioUrl")
-                    } else if ((code == 401 || code == 403) && password.isEmpty()) {
-                        throw AuthRequired()
+            while (running) {
+                val startedAt = System.currentTimeMillis()
+                try {
+                    connectAndStream()
+                    if (!running) break
+                    YooLog.add("WARN", "RTSP", "stream caiu")
+                    listener.onStreamLost()
+                } catch (e: AuthRequired) {
+                    // Senha errada nao melhora repetindo: para e pede a senha.
+                    Log.e(TAG, "camera exige senha RTSP", e)
+                    YooLog.add("ERROR", "RTSP", "camera exige senha RTSP (Digest)")
+                    listener.onError("RTSP password required", e)
+                    break
+                } catch (t: Throwable) {
+                    if (!running) {
+                        // close() local: e o proprio app encerrando, nao falha.
+                        YooLog.add("INFO", "SES", "sessao encerrada pelo app")
+                        break
                     }
-                }.onFailure { throwIfAuthError(it); Log.i(TAG, "DESCRIBE indisponivel: ${it.message}") }
-
-                val sdpTargets = (listOfNotNull(videoUrl) + directTargets).distinct()
-                reconnect("before SETUP with SDP")
-                runSetup(sdpTargets).let { (code, resp) ->
-                    setupCode = code
-                    setupResponse = resp
+                    Log.e(TAG, "erro: ${t.message}", t)
+                    YooLog.add("ERROR", "RTSP", "erro: ${t.message}")
+                    listener.onError(t.message ?: t.javaClass.simpleName, t)
+                } finally {
+                    teardown()
                 }
-                if (setupCode != 200) fail("SETUP", setupResponse)
-            }
-            session = Regex("Session:\\s*([0-9a-zA-Z]+)").find(setupResponse)?.groupValues?.get(1).orEmpty()
-            val videoTarget = lastVideoTarget
 
-            // 3) Audio: trilha do SDP quando anunciada; sem SDP nenhum, chuta
-            //    /track2 (a HIipCamera aceita: 200). Se o SETUP do audio FECHAR a
-            //    conexao (firmware estrita), reconecta e refaz so o video: o G.711
-            //    continua chegando multiplexado no canal do video.
-            val audioTargets = when {
-                audioUrl != null -> listOf(audioUrl)
-                videoUrl == null -> listOf("$baseUrl/track2")
-                else -> emptyList()
-            }
-            for (target in audioTargets) {
-                val audioResp = runCatching {
-                    request(
-                        "SETUP $target RTSP/1.0",
-                        listOf("Transport: RTP/AVP/TCP;unicast;interleaved=2-3", "User-Agent: $UA")
-                    )
-                }.getOrNull() ?: continue
-                Log.i(TAG, "SETUP audio $target -> " + audioResp.replace("\r\n", " | "))
-                if (statusCode(audioResp) == 200) {
-                    interleaved(audioResp)?.let { (rtp, _) -> audioChannel = rtp }
-                    Log.i(TAG, "trilha de audio separada (canal $audioChannel)")
+                if (!running) break
+                // Sessao longa = a conexao estava boa; recomeca a contagem.
+                if (System.currentTimeMillis() - startedAt > STABLE_SESSION_MS) attempt = 0
+                attempt++
+                if (attempt > MAX_ATTEMPTS) {
+                    YooLog.add("WARN", "RTSP", "desisti apos $MAX_ATTEMPTS tentativas")
+                    listener.onGaveUp()
                     break
                 }
-                if (audioResp.isEmpty()) {
-                    Log.i(TAG, "SETUP audio fechou a conexao; refazendo so o video")
-                    reconnect("apos o audio fechar a conexao")
-                    runSetup(listOf(videoTarget)).let { (code, resp) ->
-                        if (code != 200) fail("SETUP", resp)
-                        session = Regex("Session:\\s*([0-9a-zA-Z]+)").find(resp)?.groupValues?.get(1).orEmpty()
-                    }
-                    break
-                }
+                val delay = minOf(RETRY_STEP_MS * attempt, MAX_RETRY_DELAY_MS)
+                YooLog.add("INFO", "RTSP", "reconectando em ${delay / 1000}s ($attempt/$MAX_ATTEMPTS)")
+                listener.onRetryIn(delay, attempt, MAX_ATTEMPTS)
+                if (!waitBeforeRetry(delay)) break
             }
-
-            // A camera pode nao devolver resposta textual ao PLAY e comecar a mandar
-            // frames na hora. Nao exigimos a resposta: o streamLoop trata os dois casos.
-            request("PLAY $baseUrl RTSP/1.0", listOf("User-Agent: $UA"), readResponse = false)
-
-            listener.onConnected()
-            YooLog.add("INFO", "RTSP", "conectado (SETUP OK, PLAY enviado)")
-            streamLoop()
-        } catch (t: Throwable) {
-            Log.e(TAG, "erro: ${t.message}", t)
-            YooLog.add("ERROR", "RTSP", "erro: ${t.message}")
-            if (running) listener.onError(t.message ?: t.javaClass.simpleName, t)
         } finally {
-            runCatching { request("TEARDOWN $baseUrl RTSP/1.0", emptyList(), readResponse = false) }
-            runCatching { socket?.close() }
             running = false
+            session = ""
             Log.i(TAG, "sessao encerrada")
-            YooLog.add("INFO", "RTSP", "sessao encerrada")
             listener.onDisconnected()
         }
+    }
+
+    /** Espera o backoff; acorda na hora em stop()/volta do segundo plano. */
+    private fun waitBeforeRetry(delayMs: Long): Boolean {
+        val end = System.currentTimeMillis() + delayMs
+        synchronized(retryLock) {
+            while (running) {
+                if (!retryAllowed) {
+                    // Congela a contagem enquanto o app esta em segundo plano.
+                    retryLock.wait(500)
+                    continue
+                }
+                val left = end - System.currentTimeMillis()
+                if (left <= 0) break
+                retryLock.wait(minOf(left, 250))
+            }
+        }
+        // Parou no meio da espera: sem esta linha o relatorio nao mostra que a
+        // pessoa desistiu antes da proxima tentativa.
+        if (!running) YooLog.add("INFO", "SES", "reconexao cancelada pelo app")
+        return running
+    }
+
+    private fun teardown() {
+        runCatching { request("TEARDOWN $baseUrl RTSP/1.0", emptyList(), readResponse = false) }
+        runCatching { socket?.close() }
+        socket = null
+        input = null
+        output = null
+        session = ""
+    }
+
+    /** Uma sessao do inicio ao fim: TCP, SETUP, PLAY e o laco de stream. */
+    private fun connectAndStream() {
+        session = ""
+        Log.i(TAG, "conectando tcp $host:$port")
+        connect()
+
+        // 1) SETUP direto, SEM DESCRIBE: em firmwares Yoosee/GW (HIipCamera) o
+        //    DESCRIBE cobra auth e empoisona a conexao - depois do 401, o SETUP
+        //    leva reset. OPTIONS -> SETUP -> PLAY sem auth funciona: o video vem
+        //    em /track1 e o audio em /track2 (G.711 tambem chega multiplexado).
+        //    DESCRIBE vira plano B, so pra achar tracks de firmwares exoticas.
+        var videoUrl: String? = null
+        var audioUrl: String? = null
+        val directTargets = listOf("$baseUrl/track1", baseUrl, "rtsp://$host/media/video1")
+        var (setupCode, setupResponse) = runSetup(directTargets)
+
+        if (setupCode != 200) {
+            // 2) Plano B: DESCRIBE em conexao NOVA (a atual pode ter sido fechada
+            //    pelos SETUPS recusados; e o proprio DESCRIBE pode empoisonar).
+            YooLog.add("INFO", "RTSP", "SETUP direto recusado ($setupCode); tentando DESCRIBE")
+            reconnect("direct SETUP failed")
+            runCatching {
+                val (code, sdp) = describe()
+                Log.i(TAG, "DESCRIBE -> $code")
+                YooLog.add("INFO", "RTSP", "DESCRIBE -> $code")
+                if (code == 200 && sdp.isNotBlank()) {
+                    val tracks = parseSdpTracks(sdp)
+                    videoUrl = tracks.video
+                    audioUrl = tracks.audio
+                    Log.i(TAG, "SDP video=$videoUrl audio=$audioUrl")
+                    YooLog.add("INFO", "RTSP", "SDP video=$videoUrl audio=$audioUrl")
+                } else if ((code == 401 || code == 403) && password.isEmpty()) {
+                    throw AuthRequired()
+                }
+            }.onFailure { throwIfAuthError(it); Log.i(TAG, "DESCRIBE indisponivel: ${it.message}") }
+
+            val sdpTargets = (listOfNotNull(videoUrl) + directTargets).distinct()
+            reconnect("before SETUP with SDP")
+            runSetup(sdpTargets).let { (code, resp) ->
+                setupCode = code
+                setupResponse = resp
+            }
+            if (setupCode != 200) fail("SETUP", setupResponse)
+        }
+        session = Regex("Session:\\s*([0-9a-zA-Z]+)").find(setupResponse)?.groupValues?.get(1).orEmpty()
+        val videoTarget = lastVideoTarget
+
+        // 3) Audio: trilha do SDP quando anunciada; sem SDP nenhum, chuta
+        //    /track2 (a HIipCamera aceita: 200). Se o SETUP do audio FECHAR a
+        //    conexao (firmware estrita), reconecta e refaz so o video: o G.711
+        //    continua chegando multiplexado no canal do video.
+        val audioTargets = when {
+            audioUrl != null -> listOf(audioUrl)
+            videoUrl == null -> listOf("$baseUrl/track2")
+            else -> emptyList()
+        }
+        for (target in audioTargets) {
+            val audioResp = runCatching {
+                request(
+                    "SETUP $target RTSP/1.0",
+                    listOf("Transport: RTP/AVP/TCP;unicast;interleaved=2-3", "User-Agent: $UA")
+                )
+            }.getOrNull() ?: continue
+            Log.i(TAG, "SETUP audio $target -> " + audioResp.replace("\r\n", " | "))
+            if (statusCode(audioResp) == 200) {
+                interleaved(audioResp)?.let { (rtp, _) -> audioChannel = rtp }
+                Log.i(TAG, "trilha de audio separada (canal $audioChannel)")
+                break
+            }
+            if (audioResp.isEmpty()) {
+                Log.i(TAG, "SETUP audio fechou a conexao; refazendo so o video")
+                reconnect("apos o audio fechar a conexao")
+                runSetup(listOf(videoTarget)).let { (code, resp) ->
+                    if (code != 200) fail("SETUP", resp)
+                    session = Regex("Session:\\s*([0-9a-zA-Z]+)").find(resp)?.groupValues?.get(1).orEmpty()
+                }
+                break
+            }
+        }
+
+        // A camera pode nao devolver resposta textual ao PLAY e comecar a mandar
+        // frames na hora. Nao exigimos a resposta: o streamLoop trata os dois casos.
+        request("PLAY $baseUrl RTSP/1.0", listOf("User-Agent: $UA"), readResponse = false)
+
+        // Cada tentativa e uma sessao nova: o probe recomeca a votacao.
+        videoProbe = CodecProbe()
+        firstPacketLogged = false
+        listener.onConnected()
+        YooLog.add("INFO", "RTSP", "conectado (SETUP OK, PLAY enviado)")
+        streamLoop()
     }
 
     private fun throwIfAuthError(t: Throwable) {
@@ -556,6 +670,20 @@ class RtspClient(
         if (payloadType == PT_PCMU || payloadType == PT_PCMA) {
             listener.onAudio(payload, payloadType, ts)
             return
+        }
+
+        if (!firstPacketLogged && payloadLen > 0) {
+            firstPacketLogged = true
+            YooLog.add("INFO", "RTSP", "1o pacote de video: pt=$payloadType ${payloadLen}B")
+        }
+        // Heuristica de codec: se for H.264, avisa no relatorio em vez de
+        // entregar lixo ao MediaCodec HEVC (tela preta com audio).
+        when (videoProbe.observe(payload[0].toInt(), payloadLen)) {
+            CodecProbe.Codec.AVC ->
+                YooLog.add("ERROR", "RTSP", "camera manda H.264 (AVC); este app so decodifica HEVC -> tela preta com audio")
+            CodecProbe.Codec.HEVC ->
+                YooLog.add("INFO", "RTSP", "codec do video: HEVC (H.265)")
+            else -> Unit
         }
 
         val unit = depacketizer.onRtpPayload(payload, payloadLen, marker, ts) ?: return

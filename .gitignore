@@ -6,6 +6,8 @@ build/
 local.properties
 .toolchain/
 captures/
+# Skills do Android CLI instaladas localmente (android skills add .agents/...)
+.agents/
 *.apk
 *.aab
 *.keystore

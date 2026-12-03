@@ -29,6 +29,9 @@
     <string name="status_recording_error">Failed to record: %1$s</string>
     <string name="status_connected">Connected — HEVC video</string>
     <string name="status_disconnected">Disconnected</string>
+    <string name="status_stream_lost">Connection lost — trying again…</string>
+    <string name="status_reconnecting">Reconnecting in %1$ds (%2$d/%3$d)…</string>
+    <string name="status_gave_up">Could not reconnect after several attempts — tap connect to try again</string>
 
     <!-- Connect area -->
     <string name="label_camera_ip">Camera IP</string>

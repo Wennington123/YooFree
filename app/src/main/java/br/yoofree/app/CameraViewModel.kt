@@ -45,6 +45,7 @@ class CameraViewModel(app: Application) : AndroidViewModel(app) {
 
     private var session: CameraSession? = null
     private var currentSurface: Surface? = null
+    @Volatile private var foreground = true
 
     fun setSurface(surface: Surface?) {
         currentSurface = surface
@@ -62,8 +63,25 @@ class CameraViewModel(app: Application) : AndroidViewModel(app) {
             val target = host.trim()
             if (target.isEmpty()) return
             val (h, p) = parseHostPort(target)
-            val s = CameraSession(getApplication(), h, p, password.trim()) { status = it }
+            // O status chega da thread do RTSP: publicar em Compose de la
+            // desalinha o snapshot. Sempre pela main.
+            val s = CameraSession(getApplication(), h, p, password.trim()) { msg ->
+                main.post { status = msg }
+            }
             s.onFirstFrame = { main.post { streaming = true } }
+            s.onLost = { main.post { streaming = false } }
+            s.onEnded = {
+                main.post {
+                    // Sessao acabou (desistiu ou desconectou): encerra decoder e
+                    // audio desta sessao e volta o botao para "conectar".
+                    session?.disconnect()
+                    session = null
+                    connected = false
+                    streaming = false
+                    recording = false
+                }
+            }
+            s.setRetryAllowed(foreground)
             session = s
             // O Surface do TextureView normalmente ja existe antes de conectar.
             s.setSurface(currentSurface)
@@ -71,6 +89,15 @@ class CameraViewModel(app: Application) : AndroidViewModel(app) {
             s.connect()
             connected = true
         }
+    }
+
+    /**
+     * O app saiu da tela: segura as reconexoes em vez de bater na camera de 2
+     * em 2 segundos. O stream que ja esta de pe continua.
+     */
+    fun setAppForeground(value: Boolean) {
+        foreground = value
+        session?.setRetryAllowed(value)
     }
 
     /** Aceita "192.168.1.2" ou "192.168.1.2:8554" (tunel/port-forward). */
