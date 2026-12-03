@@ -493,6 +493,9 @@ Pelo Ko-fi dá pra apoiar com cartão ou PayPal, com valor livre:
 
 - O app é **somente leitura** sobre a câmera (vídeo + PTZ). Não altera firmware.
 - A câmera é acessada apenas na **rede local**.
+- A única requisição para fora é o botão *Configurações → Verificar atualização*:
+  ele consulta `api.github.com` **só quando você toca** e não envia nenhum dado
+  além do endereço IP da sua conexão (como qualquer acesso a site).
 - Recomendado: bloqueie o acesso da câmera à internet no roteador — ela tenta
   falar com servidores na nuvem que não são necessários pra nada aqui.
 - Use apenas em câmeras **suas**.
