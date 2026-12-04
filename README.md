@@ -503,8 +503,9 @@ Pelo Ko-fi dá pra apoiar com cartão ou PayPal, com valor livre:
 **Verificação do APK:** a última versão checada publicamente foi a 1.0.16 —
 **0 de 67** mecanismos no VirusTotal, SHA-256:
 `dc0d863e2f88fdf7470e6d956356f8de00d6a6839c5d248689a212a05391a54b`. A 1.0.17
-sai do mesmo workflow, a partir deste repositório; confira o arquivo baixado com
-`sha256sum YooFree.apk`.
+sai do mesmo workflow, a partir deste repositório — SHA-256:
+`7805adc4c909410521c73898e6ed054716c95bb9c86d1771149d308b22a52f77`.
+Confira o arquivo baixado com `sha256sum YooFree.apk`.
 
 <a href="https://www.virustotal.com/gui/file/dc0d863e2f88fdf7470e6d956356f8de00d6a6839c5d248689a212a05391a54b"><img src="assets/virustotal-1.0.16.jpg" width="320" alt="VirusTotal: 0 de 67 detecções"></a>
 
