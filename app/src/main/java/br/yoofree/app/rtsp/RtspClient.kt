@@ -72,6 +72,28 @@ class RtspClient(
         private const val STABLE_SESSION_MS = 30_000L
         /** Teto de pacotes guardados esperando o veredito de codec. */
         private const val MAX_PENDING_VIDEO = 48
+        /** Sem nenhum access unit por isso: a sessao morreu, mesmo com TCP vivo. */
+        private const val STALL_TIMEOUT_MS = 25_000L
+        private const val KEEP_ALIVE_MS = 10_000L
+
+        /**
+         * Caminhos RTSP usados por firmwares Yoosee/GW e por clones ONVIF.
+         * O SETUP direto tenta os tres primeiros; se a camera fechar a conexao
+         * sem responder (issue #19/#22), abrimos outra e seguimos a lista.
+         */
+        private val CANDIDATE_PATHS = listOf(
+            "/onvif1/track1",
+            "/onvif1",
+            "/track1",
+            "/live/ch0",
+            "/videoMain",
+            "/media/video1",
+            "/h264/ch1/main/av_stream",
+            "/cam/realmonitor?channel=1&subtype=0",
+            "/Streaming/Channels/101",
+            "/11",
+            "/12",
+        )
     }
 
     @Volatile private var running = false
@@ -110,8 +132,12 @@ class RtspClient(
     // Auth Digest (RFC 2617): aprendida no primeiro 401 e reusada nas proximas
     // requisicoes. Sem senha configurada, nada e enviado (comportamento antigo).
     @Volatile private var authHeader: String? = null
+    /** Desafio Digest cru (realm/nonce/qop), usado para montar cada request. */
+    @Volatile private var authChallenge: String? = null
     private val authNc = AtomicInteger(0)
     private val cnonce = BigInteger(64, SecureRandom()).toString(16)
+    /** Firmware recusou GET_PARAMETER: passa a pingar com OPTIONS. */
+    @Volatile private var keepAliveWithOptions = false
 
     /** Canais intercalados negociados no SETUP (a camera pode devolver outros). */
     @Volatile private var videoChannel = 0
@@ -236,6 +262,7 @@ class RtspClient(
         sdpSps = null
         sdpPps = null
         sdpVps = null
+        keepAliveWithOptions = false
         Log.i(TAG, "conectando tcp $host:$port")
         connect()
 
@@ -246,14 +273,15 @@ class RtspClient(
         //    DESCRIBE vira plano B, so pra achar tracks de firmwares exoticas.
         var videoUrl: String? = null
         var audioUrl: String? = null
-        val directTargets = listOf("$baseUrl/track1", baseUrl, "rtsp://$host/media/video1")
+        val directTargets = listOf("$baseUrl/track1", baseUrl, urlFor("/media/video1"))
         var (setupCode, setupResponse) = runSetup(directTargets)
 
         if (setupCode != 200) {
             // 2) Plano B: DESCRIBE em conexao NOVA (a atual pode ter sido fechada
             //    pelos SETUPS recusados; e o proprio DESCRIBE pode empoisonar).
             YooLog.add("INFO", "RTSP", "SETUP direto recusado ($setupCode); tentando DESCRIBE")
-            reconnect("direct SETUP failed")
+            dropSocket()
+            connect()
             runCatching {
                 val (code, sdp) = describe()
                 Log.i(TAG, "DESCRIBE -> $code")
@@ -268,20 +296,45 @@ class RtspClient(
                 } else if ((code == 401 || code == 403) && password.isEmpty()) {
                     throw AuthRequired()
                 }
-            }.onFailure { throwIfAuthError(it); Log.i(TAG, "DESCRIBE indisponivel: ${it.message}") }
+            }.onFailure {
+                throwIfAuthError(it)
+                Log.i(TAG, "DESCRIBE indisponivel: ${it.message}")
+                YooLog.add("INFO", "RTSP", "DESCRIBE indisponivel: ${it.message}")
+            }
 
             val sdpTargets = (listOfNotNull(videoUrl) + directTargets).distinct()
-            reconnect("before SETUP with SDP")
+            dropSocket()
+            connect()
             runSetup(sdpTargets).let { (code, resp) ->
                 setupCode = code
                 setupResponse = resp
             }
-            if (setupCode != 200) fail("SETUP", setupResponse)
         }
+
+        // 3) Ultimo recurso: varios firmwares so aceitam SETUP em um caminho
+        //    especifico (/live/ch0, /videoMain, /11...) e respondem fechando a
+        //    conexao nos outros. Como a camera derruba o socket, cada caminho
+        //    ganha uma conexao nova (issues #19, #20 e #22).
+        if (setupCode != 200) {
+            val extraTargets = CANDIDATE_PATHS
+                .map { urlFor(it) }
+                .filter { it != baseUrl && it != "$baseUrl/track1" && it != urlFor("/media/video1") }
+                .distinct()
+            YooLog.add("INFO", "RTSP", "procurando trilha em ${extraTargets.size} caminhos")
+            dropSocket()
+            connect()
+            optionsProbe()
+            runSetup(extraTargets).let { (code, resp) ->
+                setupCode = code
+                setupResponse = resp
+            }
+        }
+        if (setupCode != 200) fail("SETUP", setupResponse)
+
         session = Regex("Session:\\s*([0-9a-zA-Z]+)").find(setupResponse)?.groupValues?.get(1).orEmpty()
         val videoTarget = lastVideoTarget
 
-        // 3) Audio: trilha do SDP quando anunciada; sem SDP nenhum, chuta
+        // 4) Audio: trilha do SDP quando anunciada; sem SDP nenhum, chuta
         //    /track2 (a HIipCamera aceita: 200). Se o SETUP do audio FECHAR a
         //    conexao (firmware estrita), reconecta e refaz so o video: o G.711
         //    continua chegando multiplexado no canal do video.
@@ -323,10 +376,45 @@ class RtspClient(
         pendingVideo.clear()
         codecLocked = false
         firstPacketLogged = false
+        // Relogio do watchdog: conta a partir de agora, nao da sessao anterior.
+        lastAuMs = System.currentTimeMillis()
         listener.onConnected()
         YooLog.add("INFO", "RTSP", "conectado (SETUP OK, PLAY enviado)")
         streamLoop()
     }
+
+    /** URL absoluta de um caminho na camera atual. */
+    private fun urlFor(path: String): String =
+        if (port == 554) "rtsp://$host$path" else "rtsp://$host:$port$path"
+
+    /** Fecha e esquece o socket atual; a proxima tentativa abre outro. */
+    private fun dropSocket() {
+        runCatching { socket?.close() }
+        socket = null
+        input = null
+        output = null
+        session = ""
+    }
+
+    /**
+     * OPTIONS so no plano de recuperacao: alguns firmwares so respondem ao
+     * SETUP depois dele, e a resposta ajuda a diagnosticar (401 = senha).
+     * Nunca derruba a conexao boa que ja funcionou.
+     */
+    private fun optionsProbe() {
+        runCatching {
+            val r = request("OPTIONS $baseUrl RTSP/1.0", listOf("User-Agent: $UA"))
+            val code = statusCode(r)
+            Log.i(TAG, "OPTIONS -> $code")
+            YooLog.add("INFO", "RTSP", "OPTIONS -> $code")
+        }.onFailure {
+            Log.i(TAG, "OPTIONS falhou: ${it.message}")
+            YooLog.add("INFO", "RTSP", "OPTIONS falhou: ${it.message}")
+            dropSocket()
+            runCatching { connect() }
+        }
+    }
+
 
     private fun throwIfAuthError(t: Throwable) {
         // O aviso de senha precisa atravessar o runCatching do DESCRIBE.
@@ -353,22 +441,41 @@ class RtspClient(
         connect()
     }
 
-    /** Tenta SETUP em alvos x transportes; devolve (codigo, resposta bruta). */
+    /** Abre conexao nova se o socket anterior morreu (firmware fechou no SETUP). */
+    private fun ensureConnected() {
+        val s = socket
+        if (s == null || s.isClosed) {
+            session = ""
+            connect()
+        }
+    }
+
+    /**
+     * Tenta SETUP em alvos x transportes; devolve (codigo, resposta bruta).
+     * Quando a camera fecha a conexao sem responder, abre outra e continua no
+     * proximo alvo - antes o plano B desistia no primeiro socket derrubado,
+     * que e justamente o sintoma das issues #19/#22.
+     */
     private fun runSetup(targets: List<String>): Pair<Int, String> {
         var code = -1
         var resp = ""
+        var closed = 0
+        var authSeen = false
+        var authResponse = ""
         outer@ for (target in targets) {
             for (transport in transports) {
+                ensureConnected()
                 val r = try {
                     request(
                         "SETUP $target RTSP/1.0",
                         listOf("Transport: $transport", "User-Agent: $UA")
                     )
                 } catch (e: Exception) {
-                    // Camera fechou a conexao no meio: sem sentido tentar os
-                    // demais alvos neste socket; o plano B reconecta.
+                    closed++
                     Log.i(TAG, "SETUP $target: conexao caiu (${e.message})")
-                    break@outer
+                    YooLog.add("WARN", "RTSP", "SETUP $target: camera fechou a conexao")
+                    dropSocket()
+                    continue@outer
                 }
                 Log.i(TAG, "SETUP $target -> " + r.replace("\r\n", " | "))
                 resp = r
@@ -378,11 +485,32 @@ class RtspClient(
                     lastVideoTarget = target
                     break@outer
                 }
-                // 401/403 nao melhoram tentando outro alvo/transporte. Resposta
-                // vazia (conexao fechada) segue pro proximo alvo/para o plano B.
-                if (code == 401 || code == 403) break@outer
-                if (code !in 400..499 && code != -1) fail("SETUP $target", r)
+                // 401/403: guarda o desafio e tenta outro caminho. Se nenhum
+                // funcionar, o chamador decide entre "falta senha" e "senha
+                // errada" - com senha o request() ja refez o SETUP.
+                if (code == 401 || code == 403) {
+                    authSeen = true
+                    authResponse = r
+                    // Depois do 401 o firmware costuma envenenar a conexao.
+                    if (authHeader == null && authChallenge == null) dropSocket()
+                    continue@outer
+                }
+                if (code == -1) {
+                    // Resposta vazia = camera fechou o socket sem dizer nada.
+                    closed++
+                    YooLog.add("WARN", "RTSP", "SETUP $target: sem resposta, conexao fechada")
+                    dropSocket()
+                    break
+                }
+                if (code !in 400..499) fail("SETUP $target", r)
             }
+        }
+        if (closed > 0) {
+            YooLog.add("WARN", "RTSP", "camera fechou a conexao em $closed tentativa(s) de SETUP")
+        }
+        if (authSeen) {
+            if (password.isEmpty()) throw AuthRequired()
+            fail("SETUP", authResponse)
         }
         return code to resp
     }
@@ -391,17 +519,20 @@ class RtspClient(
         val first = response.lineSequence().firstOrNull()?.trim().orEmpty()
         val hint = when {
             first.isEmpty() -> when {
-                authHeader != null -> " (the camera closed the connection; is the password correct?)"
+                authHeader != null || authChallenge != null ->
+                    " (the camera closed the connection; is the password correct?)"
                 password.isEmpty() ->
                     " (the camera closed the connection without answering; if it has a password, fill in the password field)"
                 else -> " (the camera closed the connection without answering)"
             }
             statusCode(response) == 401 || statusCode(response) == 403 ->
-                " (the camera requires a password over RTSP)"
+                if (authHeader != null || authChallenge != null) " (wrong password?)"
+                else " (the camera requires a password over RTSP)"
             statusCode(response) == 404 -> " (this SETUP URI does not exist in the firmware)"
             statusCode(response) == 405 -> " (firmware does not accept SETUP on this URI)"
             statusCode(response) == 501 -> " (firmware does not implement SETUP)"
-            statusCode(response) == 400 && authHeader != null -> " (wrong password?)"
+            statusCode(response) == 400 && (authHeader != null || authChallenge != null) ->
+                " (wrong password?)"
             else -> ""
         }
         throw RuntimeException("$stage failed: $first$hint")
@@ -521,10 +652,22 @@ class RtspClient(
             if (challenge != null && challenge.startsWith("Digest", ignoreCase = true)) {
                 buildDigestHeader(line, challenge)?.let {
                     Log.i(TAG, "401 Digest: reenviando com Authorization")
-                    authHeader = it
+                    authChallenge = challenge
                     return send(line, headers)
                 }
                 Log.w(TAG, "desafio Digest nao suportado: $challenge")
+            }
+            // Firmwares antigos pedem Basic; responder ao desafio e barato e
+            // evita o "fechou sem responder" de quem tem senha (issue #20).
+            if (challenge != null && challenge.startsWith("Basic", ignoreCase = true)) {
+                val token = android.util.Base64.encodeToString(
+                    "$username:$password".toByteArray(Charsets.UTF_8),
+                    android.util.Base64.NO_WRAP
+                )
+                Log.i(TAG, "401 Basic: reenviando com Authorization")
+                YooLog.add("INFO", "RTSP", "autenticacao Basic")
+                authHeader = "Basic $token"
+                return send(line, headers)
             }
         }
         return first
@@ -536,12 +679,16 @@ class RtspClient(
             lastRequestCseq = cseq
             // Guarda o CSeq do PTZ para o streamLoop reconhecer a resposta.
             if (line.startsWith("SET_PARAMETER")) lastPtzCseq = cseq
-            if (line.startsWith("GET_PARAMETER")) lastKeepAliveCseq = cseq
+            if (line.startsWith("GET_PARAMETER") || line.startsWith("OPTIONS")) lastKeepAliveCseq = cseq
             val sb = StringBuilder()
             sb.append(line).append("\r\n")
             sb.append("CSeq: ").append(cseq).append("\r\n")
             if (session.isNotEmpty()) sb.append("Session: ").append(session).append("\r\n")
-            authHeader?.let { sb.append("Authorization: ").append(it).append("\r\n") }
+            // Digest e recalculado por request: o campo `uri` do header tem que
+            // casar com a URL atual (SETUP, PLAY, OPTIONS...). Guardar o header
+            // pronto fazia o PLAY sair com o uri do SETUP e levar 401 calado.
+            (authHeader ?: authChallenge?.let { buildDigestHeader(line, it) })
+                ?.let { sb.append("Authorization: ").append(it).append("\r\n") }
             headers.forEach { sb.append(it).append("\r\n") }
             sb.append("\r\n")
             output?.write(sb.toString().toByteArray(Charsets.US_ASCII))
@@ -616,23 +763,24 @@ class RtspClient(
         val chunk = ByteArray(65_536)
         var pending = ByteArray(0)
         var lastKeepAlive = System.currentTimeMillis()
+        lastAuMs = lastKeepAlive
 
         while (running) {
             // Keepalive por TEMPO, nao so no timeout de leitura: com video
             // fluindo o read nunca estoura, e sem cliente->servidor o servidor
             // corta a sessao (60s no gortsplib). Nas HIipCamera o stream de
-            // video para em ~15-20s sem ping (issue #5), entao 20s era tarde.
-            if (System.currentTimeMillis() - lastKeepAlive > 10_000) {
+            // video para em ~15-20s sem ping, entao 20s era tarde.
+            if (System.currentTimeMillis() - lastKeepAlive > KEEP_ALIVE_MS) {
                 sendKeepAlive()
                 lastKeepAlive = System.currentTimeMillis()
             }
             // Video comecou e parou de chegar com o TCP vivo: tela congela no
-            // ultimo quadro sem nenhum outro sintoma. Deixa isso no relatorio.
-            if (auCount > 0 && System.currentTimeMillis() - lastAuMs > 10_000) {
+            // ultimo quadro sem nenhum outro sintoma. Reconecta em vez de ficar
+            // eternamente no ultimo frame (issues #4/#17).
+            if (auCount > 0 && System.currentTimeMillis() - lastAuMs > STALL_TIMEOUT_MS) {
                 val secs = (System.currentTimeMillis() - lastAuMs) / 1000
-                Log.w(TAG, "sem video ha ${secs}s (conexao viva, sem dados)")
-                YooLog.add("WARN", "RTSP", "sem video ha ${secs}s (conexao viva, sem dados)")
-                lastAuMs = System.currentTimeMillis()
+                YooLog.add("WARN", "RTSP", "sem video ha ${secs}s; refazendo a sessao")
+                throw RuntimeException("stream stalled (${secs}s without video)")
             }
             val n = try {
                 stream.read(chunk)
@@ -676,8 +824,16 @@ class RtspClient(
                         // Resposta de um SET_PARAMETER de PTZ: informa sem derrubar o stream.
                         listener.onPtzResult(code)
                     } else if (code != null && code >= 400 && respCseq == lastKeepAliveCseq) {
-                        // Keepalive recusado (nonce expirado etc.): loga e segue;
-                        // derrubar o stream por isso e pior do que perder um ping.
+                        // Sessao expirada/recusada: reconectar JÁ em vez de
+                        // esperar o socket morrer (que pode levar 1 minuto).
+                        if (code == 454 || code == 401 || code == 403) {
+                            YooLog.add("WARN", "RTSP", "keepalive recusado ($code); refazendo a sessao")
+                            throw RuntimeException("keepalive rejected: $code")
+                        }
+                        if (code == 405) {
+                            keepAliveWithOptions = true
+                            YooLog.add("INFO", "RTSP", "keepalive por OPTIONS")
+                        }
                         Log.w(TAG, "keepalive respondeu $code; seguindo")
                     } else if (code != null && code >= 400) {
                         YooLog.add("ERROR", "RTSP", "camera respondeu: $firstLine")
@@ -789,7 +945,9 @@ class RtspClient(
     }
 
     private fun sendKeepAlive() {
-        runCatching { request("GET_PARAMETER $baseUrl RTSP/1.0", emptyList(), readResponse = false) }
+        val line = if (keepAliveWithOptions) "OPTIONS $baseUrl RTSP/1.0"
+        else "GET_PARAMETER $baseUrl RTSP/1.0"
+        runCatching { request(line, emptyList(), readResponse = false) }
     }
 
     /**

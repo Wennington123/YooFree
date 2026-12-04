@@ -62,7 +62,7 @@ sem telemetria**. Só você e a sua câmera.
 
 | Plataforma | Pacote | Onde pegar |
 |---|---|---|
-| **Android** 7+ | `YooFree-1.0.16.apk` (assinado) | [APK direto](../../releases/download/android-latest/YooFree.apk) · [F-Droid](https://f-droid.org/packages/br.yoofree.app/) · [Zapstore](https://zapstore.dev/apps/br.yoofree.app) · [Komi Store](https://github-store.org/app?repo=Wennington123/YooFree) · [RepoStore](https://repostore.in/) |
+| **Android** 7+ | `YooFree-1.0.17.apk` (assinado) | [APK direto](../../releases/download/android-latest/YooFree.apk) · [F-Droid](https://f-droid.org/packages/br.yoofree.app/) · [Zapstore](https://zapstore.dev/apps/br.yoofree.app) · [Komi Store](https://github-store.org/app?repo=Wennington123/YooFree) · [RepoStore](https://repostore.in/) |
 | **Linux** x86_64 | `YooFree-x86_64.AppImage` 0.2.1 (sem root, 116 MB) | [AppImage direto](../../releases/download/desktop-latest/YooFree-x86_64.AppImage) · [tar.gz + install.sh](../../releases/download/desktop-latest/yoofree-desktop.tar.gz) |
 | **Windows** | 🚧 em desenvolvimento | [acompanhe](#todo) |
 | **iOS** | 🚧 em desenvolvimento | [acompanhe](#todo) |
@@ -356,7 +356,7 @@ site nunca mudam.
 ```bash
 # Android: bump app/build.gradle.kts (versionCode/versionName) + fastlane changelog,
 # depois:
-gh workflow run build.yml -f release_tag=v1.0.16
+gh workflow run build.yml -f release_tag=v1.0.17
 
 # Desktop Linux: bump desktop/yoofree/__init__.py antes, tag desktop-v0.2.2
 gh workflow run desktop-linux.yml -f release_tag=desktop-v0.2.2
@@ -500,9 +500,11 @@ Pelo Ko-fi dá pra apoiar com cartão ou PayPal, com valor livre:
   falar com servidores na nuvem que não são necessários pra nada aqui.
 - Use apenas em câmeras **suas**.
 
-**Verificação do APK:** o APK da versão 1.0.16 foi checado no VirusTotal —
-**0 de 67** mecanismos acusaram algo. SHA-256:
-`dc0d863e2f88fdf7470e6d956356f8de00d6a6839c5d248689a212a05391a54b` (confira com `sha256sum YooFree.apk`).
+**Verificação do APK:** a última versão checada publicamente foi a 1.0.16 —
+**0 de 67** mecanismos no VirusTotal, SHA-256:
+`dc0d863e2f88fdf7470e6d956356f8de00d6a6839c5d248689a212a05391a54b`. A 1.0.17
+sai do mesmo workflow, a partir deste repositório; confira o arquivo baixado com
+`sha256sum YooFree.apk`.
 
 <a href="https://www.virustotal.com/gui/file/dc0d863e2f88fdf7470e6d956356f8de00d6a6839c5d248689a212a05391a54b"><img src="assets/virustotal-1.0.16.jpg" width="320" alt="VirusTotal: 0 de 67 detecções"></a>
 
