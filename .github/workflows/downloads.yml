@@ -1,9 +1,9 @@
 name: downloads-badge
 
 # O badge /github/downloads/total do shields soma as releases atuais. Como o
-# alias android-latest reenvia o APK com --clobber, o asset e recriado e o
-# contador dele zera - o total sobe e depois cai. Aqui guardamos o maior valor
-# ja visto e publicamos um endpoint que so cresce.
+# alias android-latest recria o APK com --clobber, o asset e recriado e o
+# contador dele zera - o total sobe e depois cai. O script guarda o acumulado
+# por asset (incluindo o que foi apagado) e publica um endpoint que so cresce.
 
 on:
   schedule:
@@ -24,22 +24,17 @@ jobs:
       - name: Update cumulative download count
         env:
           GH_TOKEN: ${{ github.token }}
-        run: |
-          total=$(gh api --paginate "repos/${GITHUB_REPOSITORY}/releases?per_page=100" \
-            --jq '.[].assets[].download_count' | awk '{s+=$1} END {print s+0}')
-          file=.github/downloads.json
-          prev=$(jq -r '.message // "0"' "$file" 2>/dev/null || echo 0)
-          if [ "$total" -gt "$prev" ]; then value="$total"; else value="$prev"; fi
+        run: python3 .github/scripts/downloads_badge.py
 
-          if [ "$value" = "$prev" ] && [ -f "$file" ]; then
-            echo "sem mudanca: $value"
+      - name: Commit changes
+        run: |
+          if git diff --quiet -- .github/downloads.json .github/downloads-state.json; then
+            echo "sem mudanca"
             exit 0
           fi
-
-          jq -n --arg v "$value" \
-            '{schemaVersion: 1, label: "downloads", message: $v, color: "green"}' > "$file"
+          total=$(jq -r '.message' .github/downloads.json)
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add "$file"
-          git commit -m "chore: downloads $value"
+          git add .github/downloads.json .github/downloads-state.json
+          git commit -m "chore: downloads $total"
           git push
