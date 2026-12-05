@@ -38,6 +38,15 @@ class CameraSession(
     /** Avisa a UI no primeiro frame realmente decodificado (badge AO VIVO). */
     var onFirstFrame: (() -> Unit)? = null
     @Volatile private var firstFrameSent = false
+
+    init {
+        decoder.onFirstFrame = {
+            if (!firstFrameSent) {
+                firstFrameSent = true
+                onFirstFrame?.invoke()
+            }
+        }
+    }
     /** Stream caiu: some o badge AO VIVO ate voltar. */
     var onLost: (() -> Unit)? = null
     /** A sessao acabou de vez (desistiu ou o usuario desligou): libera tudo. */
@@ -161,10 +170,6 @@ class CameraSession(
     }
 
     override fun onAccessUnit(nals: List<ByteArray>, ptsUs: Long) {
-        if (!firstFrameSent) {
-            firstFrameSent = true
-            onFirstFrame?.invoke()
-        }
         if (sps == null || pps == null || (!avc && vps == null)) {
             for (nal in nals) {
                 if (nal.size < 2) continue
@@ -188,6 +193,9 @@ class CameraSession(
 
     override fun onError(message: String, cause: Throwable?) {
         sawError = true
+        // Sem quadro, sem selo "AO VIVO" - a tela pode estar preta.
+        firstFrameSent = false
+        onLost?.invoke()
         val text = if (cause is RtspClient.AuthRequired || message == "RTSP password required") {
             res.getString(R.string.status_password_required)
         } else {

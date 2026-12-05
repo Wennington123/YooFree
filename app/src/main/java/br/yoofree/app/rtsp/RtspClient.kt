@@ -121,6 +121,8 @@ class RtspClient(
     private var firstTs = -1L
     private var auCount = 0
     @Volatile private var lastVideoTarget = ""
+    /** URL agregada da sessao (base do PLAY/TEARDOWN/keepalive). */
+    @Volatile private var sessionUrl = ""
     /** Ultimo access unit de video recebido (0 = nenhum ainda). */
     @Volatile private var lastAuMs = 0L
 
@@ -248,7 +250,7 @@ class RtspClient(
     }
 
     private fun teardown() {
-        runCatching { request("TEARDOWN $baseUrl RTSP/1.0", emptyList(), readResponse = false) }
+        runCatching { request("TEARDOWN ${sessionUrl.ifEmpty { baseUrl }} RTSP/1.0", emptyList(), readResponse = false) }
         runCatching { socket?.close() }
         socket = null
         input = null
@@ -263,6 +265,7 @@ class RtspClient(
         sdpPps = null
         sdpVps = null
         keepAliveWithOptions = false
+        sessionUrl = baseUrl
         Log.i(TAG, "conectando tcp $host:$port")
         connect()
 
@@ -338,7 +341,7 @@ class RtspClient(
         //    continua chegando multiplexado no canal do video.
         val audioTargets = when {
             audioUrl != null -> listOf(audioUrl)
-            videoUrl == null -> listOf("$baseUrl/track2")
+            videoUrl == null -> listOf("${sessionUrl.ifEmpty { baseUrl }}/track2")
             else -> emptyList()
         }
         for (target in audioTargets) {
@@ -367,7 +370,7 @@ class RtspClient(
 
         // A camera pode nao devolver resposta textual ao PLAY e comecar a mandar
         // frames na hora. Nao exigimos a resposta: o streamLoop trata os dois casos.
-        request("PLAY $baseUrl RTSP/1.0", listOf("User-Agent: $UA"), readResponse = false)
+        request("PLAY $sessionUrl RTSP/1.0", listOf("User-Agent: $UA"), readResponse = false)
 
         // Cada tentativa e uma sessao nova: o probe recomeca a votacao.
         videoProbe = CodecProbe()
@@ -461,6 +464,7 @@ class RtspClient(
                 if (code == 200) {
                     interleaved(r)?.let { (rtp, _) -> videoChannel = rtp }
                     lastVideoTarget = target
+                    sessionUrl = aggregateUrl(target)
                     break@outer
                 }
                 // 401/403: guarda o desafio e tenta outro caminho. Se nenhum
@@ -559,7 +563,7 @@ class RtspClient(
                 val (code, sdp) = described
                 YooLog.add("INFO", "RTSP", "DESCRIBE $target -> $code")
                 if (code == 200 && sdp.isNotBlank()) {
-                    val tracks = parseSdpTracks(sdp)
+                    val tracks = parseSdpTracks(sdp, target)
                     parseSprop(sdp)
                     video = tracks.video
                     audio = tracks.audio
@@ -607,7 +611,7 @@ class RtspClient(
 
     private class Tracks(val video: String?, val audio: String?)
 
-    private fun parseSdpTracks(sdp: String): Tracks {
+    private fun parseSdpTracks(sdp: String, base: String = baseUrl): Tracks {
         var media = ""
         var video: String? = null
         var audio: String? = null
@@ -617,7 +621,7 @@ class RtspClient(
                 line.startsWith("m=video") -> media = "video"
                 line.startsWith("m=audio") -> media = "audio"
                 line.startsWith("a=control:") -> {
-                    val url = absoluteUrl(line.removePrefix("a=control:").trim()) ?: continue
+                    val url = absoluteUrl(line.removePrefix("a=control:").trim(), base) ?: continue
                     if (media == "video" && video == null) video = url
                     if (media == "audio" && audio == null) audio = url
                 }
@@ -655,12 +659,21 @@ class RtspClient(
     private fun decodeBase64(v: String): ByteArray? =
         runCatching { android.util.Base64.decode(v, android.util.Base64.DEFAULT) }.getOrNull()
 
-    private fun absoluteUrl(control: String): String? {
+    /** Remove o sufixo da trilha para obter a URL agregada da sessao. */
+    private fun aggregateUrl(target: String): String =
+        target.replace(Regex("/trackID=\\d+$"), "").replace(Regex("/track\\d+$"), "")
+
+    /**
+     * Resolve `a=control:` do SDP. Caminho relativo ("trackID=0") e relativo a
+     * URL do DESCRIBE, nao ao caminho padrao da camera - senao um stream em
+     * /live/ch0 gerava SETUP em /onvif1/trackID=0.
+     */
+    private fun absoluteUrl(control: String, base: String): String? {
         if (control.isEmpty() || control == "*") return null
         return when {
             control.startsWith("rtsp://") -> control
             control.startsWith("/") -> "rtsp://$host$control"
-            else -> "$baseUrl/${control.trimStart('/')}"
+            else -> base.trimEnd('/') + "/" + control.trimStart('/')
         }
     }
 
@@ -970,8 +983,9 @@ class RtspClient(
     }
 
     private fun sendKeepAlive() {
-        val line = if (keepAliveWithOptions) "OPTIONS $baseUrl RTSP/1.0"
-        else "GET_PARAMETER $baseUrl RTSP/1.0"
+        val url = sessionUrl.ifEmpty { baseUrl }
+        val line = if (keepAliveWithOptions) "OPTIONS $url RTSP/1.0"
+        else "GET_PARAMETER $url RTSP/1.0"
         runCatching { request(line, emptyList(), readResponse = false) }
     }
 
@@ -987,7 +1001,7 @@ class RtspClient(
         Thread({
             runCatching {
                 request(
-                    "SET_PARAMETER $baseUrl RTSP/1.0",
+                    "SET_PARAMETER ${sessionUrl.ifEmpty { baseUrl }} RTSP/1.0",
                     listOf("Content-type: ptzCmd: $command"),
                     readResponse = false
                 )

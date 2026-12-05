@@ -28,6 +28,9 @@ import java.util.ArrayDeque
 class VideoDecoder(
     private val onError: (String) -> Unit
 ) {
+    /** Dispara no primeiro quadro REALMENTE decodificado (nao no 1o pacote). */
+    var onFirstFrame: (() -> Unit)? = null
+
     private val lock = Object()
     private val queue = ArrayDeque<Pair<ByteArray, Long>>()
 
@@ -55,6 +58,9 @@ class VideoDecoder(
     @Volatile private var decoderAttempt = 0
     @Volatile private var consecutiveFailures = 0
     @Volatile private var fatalDecoderError = false
+    /** Quando o codec atual foi configurado e se ja recebeu algum buffer. */
+    private var configuredAt = 0L
+    private var fedSinceConfig = false
 
     /** Volta a estrategia inicial (novo surface/sessao). Chamado com o lock. */
     private fun resetDecoderStrategy() {
@@ -109,6 +115,9 @@ class VideoDecoder(
             queue.clear()
             waitingKeyframe = true
             waitingSince = System.currentTimeMillis()
+            // Sessao nova: da outra chance ao video mesmo depois de desistir
+            // (o stream pode ter mudado de perfil/resolucao).
+            if (fatalDecoderError) resetDecoderStrategy()
         }
     }
 
@@ -245,6 +254,19 @@ class VideoDecoder(
                     continue
                 }
 
+                // Codec aceitou buffers e nunca devolveu um quadro (HEVC 10-bit
+                // em decoder 8-bit, por exemplo): sem isso a tela fica preta
+                // para sempre com o status "Conectado" (issue #27).
+                if (firstFrame && fedSinceConfig &&
+                    System.currentTimeMillis() - configuredAt > NO_OUTPUT_TIMEOUT_MS
+                ) {
+                    codecFailed(
+                        IllegalStateException("nenhum quadro decodificado em ${NO_OUTPUT_TIMEOUT_MS}ms"),
+                        "no-output"
+                    )
+                    continue
+                }
+
                 // Drena a saida antes de alimentar: evita acumulo de quadros
                 // prontos no codec enquanto a fila de entrada esvazia.
                 if (!drainOutputs(c, info)) continue
@@ -285,6 +307,7 @@ class VideoDecoder(
                     } else {
                         input.put(item.first)
                         c.queueInputBuffer(inIndex, 0, item.first.size, item.second, 0)
+                        fedSinceConfig = true
                     }
                 } catch (e: Exception) {
                     codecFailed(e, "queueInput")
@@ -304,7 +327,10 @@ class VideoDecoder(
         // at Released state" em toda chamada seguinte. Sem este reset a thread
         // ficava num laco de excecao e a tela congelava no ultimo quadro.
         Log.e(TAG, "decoder falhou em $where, liberando para reconfigurar", e)
-        YooLog.add("ERROR", "DEC", "decoder: ${e.javaClass.simpleName}: ${e.message}")
+        val detail = if (e is MediaCodec.CodecException) {
+            " [codec=0x${Integer.toHexString(e.errorCode)} diag=${e.diagnosticInfo}]"
+        } else ""
+        YooLog.add("ERROR", "DEC", "decoder: ${e.javaClass.simpleName}: ${e.message}$detail")
         consecutiveFailures++
         if (consecutiveFailures >= MAX_CONSECUTIVE_FAILURES) {
             giveUpOnVideo()
@@ -366,6 +392,8 @@ class VideoDecoder(
             c.start()
             codec = c
             firstFrame = true
+            configuredAt = System.currentTimeMillis()
+            fedSinceConfig = false
             YooLog.add(
                 "INFO", "DEC",
                 "codec ${if (isAvc) "AVC" else "HEVC"} ${c.name}" +
@@ -460,6 +488,7 @@ class VideoDecoder(
                             Log.i(TAG, "primeiro frame decodificado")
                             YooLog.add("INFO", "DEC", "primeiro frame decodificado")
                             firstFrame = false
+                            onFirstFrame?.invoke()
                         }
                         runCatching { c.releaseOutputBuffer(outIndex, true) }
                     }
@@ -484,6 +513,7 @@ class VideoDecoder(
         const val KEYFRAME_TIMEOUT_MS = 5_000L
         /** 0 = padrao, 1-2 = variantes de CSD, 3 = decoder de software. */
         const val LAST_ATTEMPT = 3
-        const val MAX_CONSECUTIVE_FAILURES = 6
+        const val MAX_CONSECUTIVE_FAILURES = 5
+        const val NO_OUTPUT_TIMEOUT_MS = 8_000L
     }
 }
