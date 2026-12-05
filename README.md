@@ -8,7 +8,7 @@ sem telemetria**. Só você e a sua câmera.
 
 [![Licença: GPL-3.0](https://img.shields.io/badge/licen%C3%A7a-GPL--3.0-7C6CF0.svg)](LICENSE)
 [![Releases](https://img.shields.io/badge/releases-todas%20as%20plataformas-7C6CF0.svg)](../../releases)
-[![Downloads](https://img.shields.io/github/downloads/Wennington123/YooFree/total)](../../releases)
+[![Downloads](https://img.shields.io/endpoint?url=https://raw.githubusercontent.com/Wennington123/YooFree/main/.github/downloads.json)](../../releases)
 [![Build](https://github.com/Wennington123/YooFree/actions/workflows/build.yml/badge.svg)](../../actions)
 [![Site](https://img.shields.io/badge/site-yoofree.qd.je-8b7cf6)](https://yoofree.qd.je/)
 [![Ko-fi](https://img.shields.io/badge/Ko--fi-apoie%20o%20projeto-FF5E5B?logo=ko-fi&logoColor=white)](https://ko-fi.com/wenningtondaquino)
