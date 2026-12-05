@@ -311,23 +311,21 @@ class RtspClient(
             }
         }
 
-        // 3) Ultimo recurso: varios firmwares so aceitam SETUP em um caminho
-        //    especifico (/live/ch0, /videoMain, /11...) e respondem fechando a
-        //    conexao nos outros. Como a camera derruba o socket, cada caminho
-        //    ganha uma conexao nova (issues #19, #20 e #22).
+        // 3) Ultimo recurso: varios firmwares so aceitam SETUP (ou DESCRIBE)
+        //    em um caminho especifico (/live/ch0, /videoMain, /11...) e
+        //    respondem fechando a conexao nos outros. Como a camera derruba o
+        //    socket, cada caminho ganha uma conexao nova (issues #19, #20, #22).
         if (setupCode != 200) {
             val extraTargets = CANDIDATE_PATHS
                 .map { urlFor(it) }
                 .filter { it != baseUrl && it != "$baseUrl/track1" && it != urlFor("/media/video1") }
                 .distinct()
             YooLog.add("INFO", "RTSP", "procurando trilha em ${extraTargets.size} caminhos")
-            dropSocket()
-            connect()
-            optionsProbe()
-            runSetup(extraTargets).let { (code, resp) ->
-                setupCode = code
-                setupResponse = resp
-            }
+            val scan = scanTargets(extraTargets)
+            setupCode = scan.code
+            setupResponse = scan.response
+            videoUrl = scan.video ?: videoUrl
+            audioUrl = scan.audio ?: audioUrl
         }
         if (setupCode != 200) fail("SETUP", setupResponse)
 
@@ -395,26 +393,6 @@ class RtspClient(
         output = null
         session = ""
     }
-
-    /**
-     * OPTIONS so no plano de recuperacao: alguns firmwares so respondem ao
-     * SETUP depois dele, e a resposta ajuda a diagnosticar (401 = senha).
-     * Nunca derruba a conexao boa que ja funcionou.
-     */
-    private fun optionsProbe() {
-        runCatching {
-            val r = request("OPTIONS $baseUrl RTSP/1.0", listOf("User-Agent: $UA"))
-            val code = statusCode(r)
-            Log.i(TAG, "OPTIONS -> $code")
-            YooLog.add("INFO", "RTSP", "OPTIONS -> $code")
-        }.onFailure {
-            Log.i(TAG, "OPTIONS falhou: ${it.message}")
-            YooLog.add("INFO", "RTSP", "OPTIONS falhou: ${it.message}")
-            dropSocket()
-            runCatching { connect() }
-        }
-    }
-
 
     private fun throwIfAuthError(t: Throwable) {
         // O aviso de senha precisa atravessar o runCatching do DESCRIBE.
@@ -555,10 +533,57 @@ class RtspClient(
         return rtp to rtcp
     }
 
+    private class ScanResult(
+        val code: Int,
+        val response: String,
+        val video: String?,
+        val audio: String?
+    )
+
+    /**
+     * Varredura de caminhos no ultimo recurso: para cada URI faz DESCRIBE
+     * (descobrir a trilha pelo SDP) e SETUP em conexao nova, porque o proprio
+     * DESCRIBE envenena alguns firmwares. Antes so o SETUP era tentado e as
+     * cameras que respondem 405 ao DESCRIBE da raiz ficavam de fora (#22).
+     */
+    private fun scanTargets(targets: List<String>): ScanResult {
+        var lastCode = -1
+        var lastResp = ""
+        for (target in targets) {
+            dropSocket()
+            connect()
+            var video: String? = null
+            var audio: String? = null
+            val described = runCatching { describe(target) }.getOrNull()
+            if (described != null) {
+                val (code, sdp) = described
+                YooLog.add("INFO", "RTSP", "DESCRIBE $target -> $code")
+                if (code == 200 && sdp.isNotBlank()) {
+                    val tracks = parseSdpTracks(sdp)
+                    parseSprop(sdp)
+                    video = tracks.video
+                    audio = tracks.audio
+                    YooLog.add("INFO", "RTSP", "SDP $target: video=$video audio=$audio")
+                } else if ((code == 401 || code == 403) && password.isEmpty()) {
+                    throw AuthRequired()
+                }
+            }
+            // SETUP em socket novo (o DESCRIBE pode ter fechado/envenenado).
+            dropSocket()
+            connect()
+            val setupTargets = (listOfNotNull(video) + target).distinct()
+            val (code, resp) = runSetup(setupTargets)
+            lastCode = code
+            lastResp = resp
+            if (code == 200) return ScanResult(code, resp, video, audio)
+        }
+        return ScanResult(lastCode, lastResp, null, null)
+    }
+
     /** DESCRIBE + corpo SDP (Content-Length), quando o firmware suportar. */
-    private fun describe(): Pair<Int, String> {
+    private fun describe(url: String = baseUrl): Pair<Int, String> {
         val head = request(
-            "DESCRIBE $baseUrl RTSP/1.0",
+            "DESCRIBE $url RTSP/1.0",
             listOf("Accept: application/sdp", "User-Agent: $UA")
         )
         val code = statusCode(head)

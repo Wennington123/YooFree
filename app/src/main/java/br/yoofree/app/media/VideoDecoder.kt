@@ -49,6 +49,20 @@ class VideoDecoder(
     private var waitingSince = 0L
     private var lastOverflowLog = 0L
 
+    // Estrategia do decodificador. Cada falha SEM nenhum quadro produzido
+    // avanca uma tentativa (outro empacotamento de CSD, depois decoder de
+    // software). Zera no primeiro frame decodificado.
+    @Volatile private var decoderAttempt = 0
+    @Volatile private var consecutiveFailures = 0
+    @Volatile private var fatalDecoderError = false
+
+    /** Volta a estrategia inicial (novo surface/sessao). Chamado com o lock. */
+    private fun resetDecoderStrategy() {
+        decoderAttempt = 0
+        consecutiveFailures = 0
+        fatalDecoderError = false
+    }
+
     private val startCode = byteArrayOf(0, 0, 0, 1)
 
     fun start() {
@@ -57,6 +71,7 @@ class VideoDecoder(
         synchronized(lock) {
             waitingKeyframe = true
             waitingSince = System.currentTimeMillis()
+            resetDecoderStrategy()
         }
         Thread(::decodeLoop, "hevc-decoder").apply { isDaemon = true }.start()
     }
@@ -76,6 +91,7 @@ class VideoDecoder(
             if (surface === newSurface) return
             surface = newSurface
             reconfigure = true
+            if (newSurface != null) resetDecoderStrategy()
             YooLog.add("INFO", "DEC", if (newSurface != null) "surface anexada" else "surface removida")
             firstFrame = true
             waitingKeyframe = true
@@ -129,6 +145,8 @@ class VideoDecoder(
     }
 
     fun feed(nals: List<ByteArray>, ptsUs: Long) {
+        // Decoder sem recuperacao possivel: nao acumula fila nem tenta de novo.
+        if (fatalDecoderError) return
         synchronized(lock) {
             var newCsd = false
             var keyframe = false
@@ -287,6 +305,13 @@ class VideoDecoder(
         // ficava num laco de excecao e a tela congelava no ultimo quadro.
         Log.e(TAG, "decoder falhou em $where, liberando para reconfigurar", e)
         YooLog.add("ERROR", "DEC", "decoder: ${e.javaClass.simpleName}: ${e.message}")
+        consecutiveFailures++
+        if (consecutiveFailures >= MAX_CONSECUTIVE_FAILURES) {
+            giveUpOnVideo()
+            return
+        }
+        // Proxima tentativa usa outra variante de CSD/decoder.
+        decoderAttempt = minOf(decoderAttempt + 1, LAST_ATTEMPT)
         synchronized(lock) {
             waitingKeyframe = true
             waitingSince = System.currentTimeMillis()
@@ -309,38 +334,101 @@ class VideoDecoder(
                 if (v == null || s == null || p == null) null else Triple(v, s, p)
             }
         } ?: return
+        val attempt = decoderAttempt
+        // Variantes de CSD: o MediaCodec da MediaTek (c2.mtk.hevc.decoder) e
+        // outros fabricantes divergem no empacotamento. A 1a tentativa e a que
+        // sempre funcionou; as seguintes cobrem os firmwares problematicos.
+        val separateCsd = attempt == 1 || attempt == 2 || attempt == 3
+        val noStartCode = attempt == 2
+        val useSoftware = attempt >= 3
         var c: MediaCodec? = null
         try {
+            val mime = if (isAvc) MediaFormat.MIMETYPE_VIDEO_AVC else MediaFormat.MIMETYPE_VIDEO_HEVC
+            c = createCodec(mime, useSoftware)
+            val format = MediaFormat.createVideoFormat(mime, WIDTH, HEIGHT)
+            val sc = !noStartCode
             if (isAvc) {
-                c = MediaCodec.createDecoderByType(MediaFormat.MIMETYPE_VIDEO_AVC)
-                val format = MediaFormat.createVideoFormat(MediaFormat.MIMETYPE_VIDEO_AVC, WIDTH, HEIGHT)
-                // AVC: csd-0 = SPS, csd-1 = PPS (AnnexB, com start code).
-                format.setByteBuffer("csd-0", ByteBuffer.wrap(withStartCode(csdParts.second)))
-                format.setByteBuffer("csd-1", ByteBuffer.wrap(withStartCode(csdParts.third)))
-                c.configure(format, surf, null, 0)
-                c.start()
-                codec = c
-                firstFrame = true
-                Log.i(TAG, "decoder AVC configurado")
+                // AVC: csd-0 = SPS, csd-1 = PPS.
+                format.setByteBuffer("csd-0", ByteBuffer.wrap(nalBytes(csdParts.second, sc)))
+                format.setByteBuffer("csd-1", ByteBuffer.wrap(nalBytes(csdParts.third, sc)))
+            } else if (separateCsd) {
+                // HEVC: csd-0 = VPS, csd-1 = SPS, csd-2 = PPS (formato do doc).
+                format.setByteBuffer("csd-0", ByteBuffer.wrap(nalBytes(csdParts.first!!, sc)))
+                format.setByteBuffer("csd-1", ByteBuffer.wrap(nalBytes(csdParts.second, sc)))
+                format.setByteBuffer("csd-2", ByteBuffer.wrap(nalBytes(csdParts.third, sc)))
             } else {
-                c = MediaCodec.createDecoderByType(MediaFormat.MIMETYPE_VIDEO_HEVC)
-                val format = MediaFormat.createVideoFormat(MediaFormat.MIMETYPE_VIDEO_HEVC, WIDTH, HEIGHT)
-                // HEVC: csd-0 = VPS+SPS+PPS juntos (AnnexB), como o MediaCodec espera.
-                val csd = withStartCode(csdParts.first!!) + withStartCode(csdParts.second) + withStartCode(csdParts.third)
+                // HEVC: VPS+SPS+PPS concatenados em csd-0 (formato antigo).
+                val csd = nalBytes(csdParts.first!!, sc) +
+                    nalBytes(csdParts.second, sc) + nalBytes(csdParts.third, sc)
                 format.setByteBuffer("csd-0", ByteBuffer.wrap(csd))
-                c.configure(format, surf, null, 0)
-                c.start()
-                codec = c
-                firstFrame = true
-                Log.i(TAG, "decoder HEVC configurado")
             }
+            c.configure(format, surf, null, 0)
+            c.start()
+            codec = c
+            firstFrame = true
+            YooLog.add(
+                "INFO", "DEC",
+                "codec ${if (isAvc) "AVC" else "HEVC"} ${c.name}" +
+                    " (tentativa $attempt${if (useSoftware) ", software" else ""})"
+            )
+            Log.i(TAG, "decoder ${if (isAvc) "AVC" else "HEVC"} configurado: ${c.name} tentativa $attempt")
         } catch (t: Throwable) {
             runCatching { c?.release() }
             codec = null
-            Log.e(TAG, "falha ao configurar", t)
+            Log.e(TAG, "falha ao configurar (tentativa $attempt)", t)
             YooLog.add("ERROR", "DEC", "falha ao configurar codec: ${t.message}")
-            onError("Falha ao configurar decodificador: ${t.message}")
+            // Tenta a proxima variante em vez de ficar sem video para sempre.
+            decoderAttempt = minOf(decoderAttempt + 1, LAST_ATTEMPT)
+            consecutiveFailures++
+            if (consecutiveFailures >= MAX_CONSECUTIVE_FAILURES) {
+                giveUpOnVideo()
+            } else {
+                synchronized(lock) { reconfigure = true }
+            }
         }
+    }
+
+    /**
+     * Decoder padrao do sistema; nas tentativas de recuperacao tenta primeiro
+     * o decodificador de software (AOSP), que costuma aceitar streams que o
+     * componente de hardware da MediaTek recusa (issue #27).
+     */
+    private fun createCodec(mime: String, software: Boolean): MediaCodec {
+        if (software) {
+            val names = if (mime == MediaFormat.MIMETYPE_VIDEO_HEVC) {
+                listOf("c2.android.hevc.decoder", "OMX.google.hevc.decoder")
+            } else {
+                listOf("c2.android.avc.decoder", "OMX.google.h264.decoder")
+            }
+            for (name in names) {
+                val c = runCatching { MediaCodec.createByCodecName(name) }.getOrNull()
+                if (c != null) return c
+            }
+            YooLog.add("WARN", "DEC", "decoder de software nao disponivel; mantendo hardware")
+        }
+        return MediaCodec.createDecoderByType(mime)
+    }
+
+    private fun nalBytes(nal: ByteArray, startCode: Boolean): ByteArray =
+        if (startCode) withStartCode(nal) else nal
+
+    /** Sem recuperacao: avisa a tela e para de tentar (audio continua). */
+    private fun giveUpOnVideo() {
+        fatalDecoderError = true
+        val codecName = if (avc) "H.264" else "H.265 (HEVC)"
+        YooLog.add(
+            "ERROR", "DEC",
+            "decodificador desistiu apos $consecutiveFailures falhas em $codecName"
+        )
+        onError(
+            "este aparelho nao conseguiu decodificar o video em $codecName " +
+                "(tentamos hardware e software). O audio continua."
+        )
+        synchronized(lock) {
+            queue.clear()
+            reconfigure = false
+        }
+        releaseCodec()
     }
 
     private fun releaseCodec() {
@@ -364,6 +452,10 @@ class VideoDecoder(
                 val outIndex = c.dequeueOutputBuffer(info, 0)
                 when {
                     outIndex >= 0 -> {
+                        // Quadro saiu: a configuracao atual funciona; volta ao
+                        // caminho padrao e zera o contador de falhas.
+                        consecutiveFailures = 0
+                        decoderAttempt = 0
                         if (firstFrame) {
                             Log.i(TAG, "primeiro frame decodificado")
                             YooLog.add("INFO", "DEC", "primeiro frame decodificado")
@@ -390,5 +482,8 @@ class VideoDecoder(
         const val HEIGHT = 1080
         const val MAX_QUEUE = 60
         const val KEYFRAME_TIMEOUT_MS = 5_000L
+        /** 0 = padrao, 1-2 = variantes de CSD, 3 = decoder de software. */
+        const val LAST_ATTEMPT = 3
+        const val MAX_CONSECUTIVE_FAILURES = 6
     }
 }
