@@ -6,7 +6,9 @@ A camera manda H.265 em unidades RTP com payload type dinamico:
   - tipo 49  : FU (fragmentation unit)
   - tipo 50  : PACI (ignorado)
 
-O bit marker do RTP fecha um access unit.
+O bit marker do RTP fecha um access unit. Nem toda camera seta o bit
+(issue #28): nesses firmwares quem delimita o AU e a troca de timestamp
+do RTP (RFC 7798 7.2.2) — timestamp novo = quadro novo.
 """
 
 
@@ -22,13 +24,36 @@ class HevcDepacketizer:
     def __init__(self):
         self._au = []
         self._fubuf = bytearray()
+        self._au_ts = -1
 
     def on_rtp_payload(self, payload, marker, ts):
-        """Devolve um AccessUnit quando o AU fecha (bit marker), senao None."""
+        """Devolve um AccessUnit quando o AU fecha (marker ou troca de ts)."""
         n = len(payload)
         if n < 2:
             return None
+
+        # Timestamp novo = quadro novo: fecha o AU pendente sem depender do
+        # marker. Fragmento de FU que atravessou a fronteira e descartado.
+        if ts != self._au_ts:
+            au = AccessUnit(self._au, self._au_ts) if self._au else None
+            self._au = []
+            self._fubuf = bytearray()
+            self._accumulate(payload, ts)
+            if au is not None:
+                return au
+        else:
+            self._accumulate(payload, ts)
+
+        if marker and self._au:
+            au = AccessUnit(self._au, ts)
+            self._au = []
+            return au
+        return None
+
+    def _accumulate(self, payload, ts):
+        n = len(payload)
         t = (payload[0] >> 1) & 0x3F
+        self._au_ts = ts
 
         if t <= 47:
             self._au.append(bytes(payload))
@@ -50,17 +75,9 @@ class HevcDepacketizer:
                 self._fubuf = bytearray([(payload[0] & 0x81) | (fu_type << 1), payload[1]])
             if n > 3:
                 self._fubuf += payload[3:]
-            if end:
+            if end and len(self._fubuf) > 0:
                 self._au.append(bytes(self._fubuf))
                 self._fubuf = bytearray()
-
-        if marker:
-            if not self._au:
-                return None
-            au = AccessUnit(self._au, ts)
-            self._au = []
-            return au
-        return None
 
     @staticmethod
     def annexb(nals):

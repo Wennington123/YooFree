@@ -86,8 +86,8 @@ Todas as versões fazem a mesma coisa:
 - 📹 **Vídeo ao vivo** HEVC/H.265 ou H.264/AVC, até 1080p, direto da câmera
 - 🔁 **Reconexão automática**: se a conexão cair, o app tenta de novo sozinho
   (2s a 10s de espera, até 5 tentativas) sem você tocar em nada
-- 🕹️ **PTZ**: mover a câmera (cima / baixo / esquerda / direita)
-- 🔍 **Zoom** digital de 1x a 5x, ancorado no dedo, com arrasto pra olhar o canto que quiser (toque duplo volta pro 1x)
+- 🕹️ **PTZ**: mover a câmera (cima / baixo / esquerda / direita) — toque dá um passo, **segurar move continuamente** e soltar para
+- 🔍 **Zoom**: `−` / `+` segurado manda o **zoom da câmera** (ótico/digital do firmware); pinça de dois dedos é o zoom digital de 1x a 5x da tela (toque duplo volta pro 1x)
 - 🎥 **Gravação local** em MP4 (sem re-encode, sem nuvem)
 - 🔄 **Girar** a imagem em 90° (útil se a câmera estiver "de cabeça pra baixo")
 - 💡 **Tela sempre ativa** enquanto assiste — não apaga por inatividade durante a transmissão
@@ -165,8 +165,8 @@ Detalhes de build e estrutura: [desktop/README.md](desktop/README.md).
 
 | Ação | Como |
 |---|---|
-| **PTZ** | Setas na dock de controles (inverta o sentido em *Configurações → inverter PTZ*) |
-| **Zoom** | `−` / `+`, ou pinça de dois dedos — toque duplo alterna 1x ↔ 2x |
+| **PTZ** | Setas na dock: toque = um passo, segurar = mover contínuo, soltar = parar (inverta o sentido em *Configurações → inverter PTZ*) |
+| **Zoom** | Segurar `−` / `+` = zoom da câmera; toque = passo do zoom digital — pinça de dois dedos também, toque duplo alterna 1x ↔ 2x |
 | **Mover o enquadramento** | Arraste com dois dedos depois do zoom |
 | **Girar** | Botão de girar (90° por toque) |
 | **Gravar** | Botão de gravar — para salvar, toque de novo |

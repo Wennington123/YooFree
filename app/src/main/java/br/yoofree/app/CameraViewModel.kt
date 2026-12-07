@@ -54,6 +54,7 @@ class CameraViewModel(app: Application) : AndroidViewModel(app) {
 
     fun toggleConnection() {
         if (connected) {
+            cancelRepeat()
             session?.disconnect()
             session = null
             connected = false
@@ -74,6 +75,7 @@ class CameraViewModel(app: Application) : AndroidViewModel(app) {
                 main.post {
                     // Sessao acabou (desistiu ou desconectou): encerra decoder e
                     // audio desta sessao e volta o botao para "conectar".
+                    cancelRepeat()
                     session?.disconnect()
                     session = null
                     connected = false
@@ -116,15 +118,74 @@ class CameraViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun ptz(command: String) {
-        val cmd = if (ptzInvert) when (command) {
-            "UP" -> "DOWN"
-            "DOWN" -> "UP"
-            "LEFT" -> "RIGHT"
-            "RIGHT" -> "LEFT"
-            else -> command
-        } else command
-        session?.ptz(cmd)
+        session?.ptz(invertPtz(command))
     }
+
+    /**
+     * Botao PTZ pressionado (issue #29): o comando sai no toque e repete
+     * enquanto o dedo fica no botao — movimento continuo, em vez de um
+     * degrau solto no ACTION_UP. [ptzStop] manda a parada no gesto de soltar.
+     */
+    fun ptzStart(direction: String) = beginRepeat(invertPtz(direction), "STOP")
+
+    /** Botao PTZ solto: para a repeticao e manda o STOP guardado. */
+    fun ptzStop(direction: String) = endRepeat(invertPtz(direction))
+
+    /**
+     * Zoom da CAMERA (otico/digital do firmware) por botao segurado — antes os
+     * botoes +/- so faziam zoom digital da tela e nada era enviado (issue #29).
+     * [zoomIn] true = ZOOM_IN, false = ZOOM_OUT.
+     */
+    fun cameraZoomStart(zoomIn: Boolean) =
+        beginRepeat(if (zoomIn) "ZOOM_IN" else "ZOOM_OUT", "ZOOM_STOP")
+
+    fun cameraZoomStop(zoomIn: Boolean) =
+        endRepeat(if (zoomIn) "ZOOM_IN" else "ZOOM_OUT")
+
+    private fun invertPtz(command: String): String = if (ptzInvert) when (command) {
+        "UP" -> "DOWN"
+        "DOWN" -> "UP"
+        "LEFT" -> "RIGHT"
+        "RIGHT" -> "LEFT"
+        else -> command
+    } else command
+
+    /** Comando em repeticao no momento (null = nenhum botao segurado). */
+    private var repeatCommand: String? = null
+    private var repeatStopCmd = "STOP"
+    private var repeatRunnable: Runnable? = null
+
+    private fun beginRepeat(cmd: String, stopCmd: String) {
+        if (repeatCommand == cmd) return
+        // Segundo botao apertado com o primeiro ainda preso: o primeiro ganha
+        // um STOP e o novo assume (nao deixar dois comandos se alternando).
+        endRepeat(sendStop = true)
+        repeatStopCmd = stopCmd
+        repeatCommand = cmd
+        session?.ptz(cmd)
+        val r = object : Runnable {
+            override fun run() {
+                if (repeatCommand == cmd) {
+                    session?.ptz(cmd)
+                    main.postDelayed(this, PTZ_REPEAT_MS)
+                }
+            }
+        }
+        repeatRunnable = r
+        main.postDelayed(r, PTZ_REPEAT_MS)
+    }
+
+    private fun endRepeat(cmd: String? = null, sendStop: Boolean = true) {
+        val active = repeatCommand ?: return
+        if (cmd != null && cmd != active) return // soltou um botao que ja nao esta ativo
+        repeatRunnable?.let { main.removeCallbacks(it) }
+        repeatRunnable = null
+        repeatCommand = null
+        if (sendStop) session?.ptz(repeatStopCmd)
+    }
+
+    /** Sessao acabou: cala a repeticao sem mandar STOP (nao ha pra quem enviar). */
+    private fun cancelRepeat() = endRepeat(sendStop = false)
 
     fun toggleAudio() {
         audioOn = !audioOn
@@ -221,11 +282,14 @@ class CameraViewModel(app: Application) : AndroidViewModel(app) {
 
     override fun onCleared() {
         scanner?.cancel()
+        cancelRepeat()
         session?.disconnect()
         session = null
     }
 
     private companion object {
         const val MAX_ZOOM = 5f
+        /** Repeticao do comando enquanto o botao fica pressionado. */
+        const val PTZ_REPEAT_MS = 400L
     }
 }

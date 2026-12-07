@@ -23,8 +23,10 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.detectTransformGestures
+import androidx.compose.foundation.gestures.waitForUpOrCancellation
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -122,6 +124,7 @@ import br.yoofree.app.CameraViewModel
 import br.yoofree.app.R
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
 
 @Composable
 fun YooFreeApp(onThemeMode: (ThemeMode) -> Unit = {}) {
@@ -354,13 +357,17 @@ private fun HudDivider() {
 @Composable
 private fun InlineZoom(vm: CameraViewModel, bump: () -> Unit) {
     Row(verticalAlignment = Alignment.CenterVertically) {
-        YooIconButton(
+        // Toque = passo de zoom digital (como antes); segurar = zoom da CAMERA
+        // (ZOOM_OUT repetido; ZOOM_STOP ao soltar) — issue #29.
+        HoldIconButton(
             icon = Icons.Rounded.Remove,
             description = stringResource(R.string.desc_zoom_out),
-            enabled = vm.zoom > 1f,
+            onTap = { bump(); vm.zoomBy(-0.5f) },
+            onHoldStart = { vm.cameraZoomStart(false) },
+            onHoldEnd = { vm.cameraZoomStop(false) },
+            enabled = vm.connected,
             size = 36.dp,
             container = Color.Transparent,
-            onClick = { bump(); vm.zoomBy(-0.5f) },
         )
         Text(
             text = "%.1fx".format(vm.zoom),
@@ -369,13 +376,15 @@ private fun InlineZoom(vm: CameraViewModel, bump: () -> Unit) {
             textAlign = TextAlign.Center,
             modifier = Modifier.width(44.dp),
         )
-        YooIconButton(
+        HoldIconButton(
             icon = Icons.Rounded.Add,
             description = stringResource(R.string.desc_zoom_in),
-            enabled = vm.zoom < 5f,
+            onTap = { bump(); vm.zoomBy(0.5f) },
+            onHoldStart = { vm.cameraZoomStart(true) },
+            onHoldEnd = { vm.cameraZoomStop(true) },
+            enabled = vm.connected,
             size = 36.dp,
             container = Color.Transparent,
-            onClick = { bump(); vm.zoomBy(0.5f) },
         )
     }
 }
@@ -400,13 +409,17 @@ private fun PtzArrow(
     command: String,
     bump: () -> Unit,
 ) {
-    YooIconButton(
+    // Toque rapido = um degrau (como antes); segurar = mover enquanto
+    // pressionado, com STOP ao soltar (issue #29).
+    HoldIconButton(
         icon = icon,
         description = stringResource(descriptionRes),
+        onTap = { bump(); vm.ptz(command) },
+        onHoldStart = { vm.ptzStart(command) },
+        onHoldEnd = { vm.ptzStop(command) },
         enabled = vm.connected,
         size = 32.dp,
         container = MaterialTheme.colorScheme.surfaceContainerHighest,
-        onClick = { bump(); vm.ptz(command) },
     )
 }
 
@@ -828,13 +841,16 @@ private fun ZoomStepper(vm: CameraViewModel, compact: Boolean) {
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(6.dp),
     ) {
-        YooIconButton(
+        // Toque = zoom digital da tela; segurar = zoom da camera (issue #29).
+        HoldIconButton(
             icon = Icons.Rounded.Add,
             description = stringResource(R.string.desc_zoom_in),
-            enabled = vm.zoom < 5f,
+            onTap = { vm.zoomBy(0.5f) },
+            onHoldStart = { vm.cameraZoomStart(true) },
+            onHoldEnd = { vm.cameraZoomStop(true) },
+            enabled = vm.connected,
             size = size,
             container = MaterialTheme.colorScheme.surfaceContainerHighest,
-            onClick = { vm.zoomBy(0.5f) },
         )
         Text(
             text = "%.1fx".format(vm.zoom),
@@ -843,13 +859,15 @@ private fun ZoomStepper(vm: CameraViewModel, compact: Boolean) {
             modifier = Modifier.width(44.dp),
             textAlign = TextAlign.Center,
         )
-        YooIconButton(
+        HoldIconButton(
             icon = Icons.Rounded.Remove,
             description = stringResource(R.string.desc_zoom_out),
-            enabled = vm.zoom > 1f,
+            onTap = { vm.zoomBy(-0.5f) },
+            onHoldStart = { vm.cameraZoomStart(false) },
+            onHoldEnd = { vm.cameraZoomStop(false) },
+            enabled = vm.connected,
             size = size,
             container = MaterialTheme.colorScheme.surfaceContainerHighest,
-            onClick = { vm.zoomBy(-0.5f) },
         )
     }
 }
@@ -857,41 +875,28 @@ private fun ZoomStepper(vm: CameraViewModel, compact: Boolean) {
 @Composable
 private fun PtzPad(vm: CameraViewModel, compact: Boolean) {
     val size = if (compact) 40.dp else 44.dp
-    Column(horizontalAlignment = Alignment.CenterHorizontally) {
-        YooIconButton(
-            icon = Icons.Rounded.KeyboardArrowUp,
-            description = stringResource(R.string.desc_ptz_up),
+
+    @Composable
+    fun arrow(icon: ImageVector, desc: Int, command: String) {
+        HoldIconButton(
+            icon = icon,
+            description = stringResource(desc),
+            onTap = { vm.ptz(command) },
+            onHoldStart = { vm.ptzStart(command) },
+            onHoldEnd = { vm.ptzStop(command) },
             enabled = vm.connected,
             size = size,
             container = MaterialTheme.colorScheme.surfaceContainerHighest,
-            onClick = { vm.ptz("UP") },
         )
+    }
+
+    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+        arrow(Icons.Rounded.KeyboardArrowUp, R.string.desc_ptz_up, "UP")
         Spacer(Modifier.height(if (compact) 2.dp else 4.dp))
         Row(horizontalArrangement = Arrangement.spacedBy(if (compact) 2.dp else 4.dp)) {
-            YooIconButton(
-                icon = Icons.Rounded.KeyboardArrowLeft,
-                description = stringResource(R.string.desc_ptz_left),
-                enabled = vm.connected,
-                size = size,
-                container = MaterialTheme.colorScheme.surfaceContainerHighest,
-                onClick = { vm.ptz("LEFT") },
-            )
-            YooIconButton(
-                icon = Icons.Rounded.KeyboardArrowDown,
-                description = stringResource(R.string.desc_ptz_down),
-                enabled = vm.connected,
-                size = size,
-                container = MaterialTheme.colorScheme.surfaceContainerHighest,
-                onClick = { vm.ptz("DOWN") },
-            )
-            YooIconButton(
-                icon = Icons.Rounded.KeyboardArrowRight,
-                description = stringResource(R.string.desc_ptz_right),
-                enabled = vm.connected,
-                size = size,
-                container = MaterialTheme.colorScheme.surfaceContainerHighest,
-                onClick = { vm.ptz("RIGHT") },
-            )
+            arrow(Icons.Rounded.KeyboardArrowLeft, R.string.desc_ptz_left, "LEFT")
+            arrow(Icons.Rounded.KeyboardArrowDown, R.string.desc_ptz_down, "DOWN")
+            arrow(Icons.Rounded.KeyboardArrowRight, R.string.desc_ptz_right, "RIGHT")
         }
     }
 }
@@ -927,6 +932,75 @@ private fun YooIconButton(
                 modifier = Modifier.size((size.value * 0.46f).dp),
             )
         }
+    }
+}
+
+/**
+ * Botao com o ciclo de pressionar/soltar que o PTZ precisa (issue #29):
+ *  - toque rapido: [onTap] — mesmo comportamento de antes (um degrau PTZ ou um
+ *    passo de zoom digital);
+ *  - segurar: [onHoldStart] no tempo de long-press; o ViewModel repete o
+ *    comando enquanto o dedo ficar no botao;
+ *  - soltar (ou o dedo deslizar para fora): [onHoldEnd] manda a parada.
+ *
+ * Antes o comando saia no ACTION_UP do IconButton: segurar o botao nao
+ * movia a camera mais do que um toque, e nunca havia comando de parada.
+ */
+@Composable
+private fun HoldIconButton(
+    icon: ImageVector,
+    description: String,
+    onTap: (() -> Unit)?,
+    onHoldStart: () -> Unit,
+    onHoldEnd: () -> Unit,
+    enabled: Boolean = true,
+    size: Dp = 44.dp,
+    container: Color = MaterialTheme.colorScheme.surfaceContainerHighest,
+    content: Color = TextHigh,
+) {
+    var holding by remember { mutableStateOf(false) }
+    Box(
+        modifier = Modifier
+            .size(size)
+            .clip(CircleShape)
+            .background(if (holding) MaterialTheme.colorScheme.surfaceContainerHigh else container)
+            .alpha(if (enabled) 1f else 0.35f)
+            .pointerInput(enabled) {
+                awaitPointerEventScope {
+                    while (true) {
+                        val down = awaitFirstDown(requireUnconsumed = false)
+                        if (!enabled) continue
+                        // Soltou antes do tempo de long-press: toque rapido.
+                        val quick = withTimeoutOrNull(viewConfiguration.longPressTimeoutMillis) {
+                            waitForUpOrCancellation()
+                        }
+                        if (quick != null) {
+                            onTap?.invoke()
+                            continue
+                        }
+                        // Tempo de hold estourou: o comando segue saindo pelo
+                        // ViewModel enquanto o dedo continuar no botao. Soltar
+                        // ou cancelar (dedo fora da area) para a camera.
+                        holding = true
+                        onHoldStart()
+                        while (true) {
+                            val event = awaitPointerEvent()
+                            val change = event.changes.firstOrNull { it.id == down.id }
+                            if (change == null || !change.pressed) break
+                        }
+                        holding = false
+                        onHoldEnd()
+                    }
+                }
+            },
+        contentAlignment = Alignment.Center,
+    ) {
+        Icon(
+            imageVector = icon,
+            contentDescription = description,
+            tint = content,
+            modifier = Modifier.size((size.value * 0.46f).dp),
+        )
     }
 }
 

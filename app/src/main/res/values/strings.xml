@@ -20,7 +20,7 @@
     <!-- Session status -->
     <string name="status_error">Error: %1$s</string>
     <string name="status_connecting">Connecting to %1$s…</string>
-    <string name="status_ptz_refused">PTZ refused by the camera (%1$d)</string>
+    <string name="status_ptz_refused">Camera refused %1$s (code %2$d)</string>
     <string name="status_password_required">The camera requires an RTSP password (Digest) — fill in the password field and connect again</string>
     <string name="status_recording_saved">Recording saved (%1$d frames, %2$d KB)</string>
     <string name="status_recording_failed">ERROR: %1$s</string>

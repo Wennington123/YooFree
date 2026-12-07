@@ -336,8 +336,13 @@ class VideoDecoder(
             giveUpOnVideo()
             return
         }
-        // Proxima tentativa usa outra variante de CSD/decoder.
-        decoderAttempt = minOf(decoderAttempt + 1, LAST_ATTEMPT)
+        // Proxima tentativa usa outra variante de CSD/decoder. "no-output" e
+        // diferente: o decoder ACEITOU os buffers e nunca devolveu quadro —
+        // reempacotar o CSD no mesmo decoder nao muda nada (perfil 10-bit que
+        // o hardware nao decodifica). Pula direto pro software: antes eram
+        // 2-3 watchdogs de 8s ate chegar nele (13s ate o 1o quadro, issue #29).
+        decoderAttempt = if (where == "no-output") LAST_ATTEMPT
+        else minOf(decoderAttempt + 1, LAST_ATTEMPT)
         synchronized(lock) {
             waitingKeyframe = true
             waitingSince = System.currentTimeMillis()

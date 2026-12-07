@@ -77,4 +77,41 @@ class HevcDepacketizerTest {
         val au = rtp(p.copyOf(i), marker = true)
         assertEquals(listOf(nal1.toList(), nal2.toList()), au!!.nals.map { it.toList() })
     }
+
+    // ------------------------------------------------- issue #28 (sem marker)
+
+    @Test
+    fun `sem marker o access unit fecha na troca de timestamp`() {
+        assertNull(rtp(byteArrayOf(0x02, 0x01, 0x0A), marker = false, ts = 1000))
+        val au = rtp(byteArrayOf(0x02, 0x01, 0x0B), marker = false, ts = 1033)
+        assertEquals(listOf(byteArrayOf(0x02, 0x01, 0x0A).toList()), au!!.nals.map { it.toList() })
+        assertEquals(1000L, au.rtpTimestamp)
+    }
+
+    @Test
+    fun `camera sem marker agrupa vps-sps-pps-idr pela ts`() {
+        // VPS/SPS/PPS na mesma ts do IDR (cena tipica do cabecalho de GOP):
+        // tudo num AU; a ts seguinte abre outro.
+        assertNull(rtp(byteArrayOf(0x40, 0x01, 0x01), marker = false, ts = 1000))
+        assertNull(rtp(byteArrayOf(0x42, 0x01, 0x02), marker = false, ts = 1000))
+        assertNull(rtp(byteArrayOf(0x44, 0x01, 0x03), marker = false, ts = 1000))
+        assertNull(rtp(byteArrayOf(0x02, 0x01, 0x04), marker = false, ts = 1000))
+        val au = rtp(byteArrayOf(0x02, 0x01, 0x05), marker = false, ts = 3033)
+        assertEquals(4, au!!.nals.size)
+        assertEquals(1000L, au.rtpTimestamp)
+    }
+
+    @Test
+    fun `fu incompleto na fronteira de timestamp nao vaza no proximo`() {
+        assertNull(rtp(fuPayload(start = true, end = false, type = 19, data = "ABC".toByteArray()), marker = false, ts = 1000))
+        assertNull(rtp(byteArrayOf(0x02, 0x01, 0x0C), marker = false, ts = 3033))
+        // Continuacao do FU que morreu na fronteira: descartada (buffer limpo).
+        assertNull(rtp(fuPayload(start = false, end = false, type = 19, data = "LIXO".toByteArray()), marker = false, ts = 3033))
+        val au = rtp(fuPayload(start = true, end = true, type = 1, data = "XY".toByteArray()), marker = true, ts = 3033)
+        assertEquals(2, au!!.nals.size)
+        // NAL reconstruido do FU limpo: header tipo 1 + "XY".
+        assertEquals((1 shl 1).toByte(), au.nals[1][0])
+        assertEquals(0x01.toByte(), au.nals[1][1])
+        assertEquals("XY".toByteArray().toList(), au.nals[1].drop(2).toList())
+    }
 }

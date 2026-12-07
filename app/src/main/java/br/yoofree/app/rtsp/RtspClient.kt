@@ -53,8 +53,12 @@ class RtspClient(
          */
         fun onVideoCodec(avc: Boolean, sps: ByteArray? = null, pps: ByteArray? = null, vps: ByteArray? = null) {}
 
-        /** Codigo RTSP da resposta ao ultimo PTZ (200 = aceito). */
-        fun onPtzResult(code: Int) {}
+        /**
+         * Resposta ao ultimo PTZ (200 = aceito). [command] identifica qual
+         * comando (UP, ZOOM_IN, STOP...) recebeu a resposta — um 200 OK so
+         * prova que a requisicao foi aceita, nao que o motor girou.
+         */
+        fun onPtzResult(code: Int, command: String) {}
     }
 
     companion object {
@@ -74,6 +78,8 @@ class RtspClient(
         private const val MAX_PENDING_VIDEO = 48
         /** Sem nenhum access unit por isso: a sessao morreu, mesmo com TCP vivo. */
         private const val STALL_TIMEOUT_MS = 25_000L
+        /** Pacotes de video sem fechar NENHUM access unit por isso (issue #28). */
+        private const val NO_AU_TIMEOUT_MS = 10_000L
         private const val KEEP_ALIVE_MS = 10_000L
 
         /**
@@ -105,8 +111,13 @@ class RtspClient(
     @Volatile private var session = ""
     private var cseq = 0
     @Volatile private var lastRequestCseq = -1
-    @Volatile private var lastPtzCseq = -1
     @Volatile private var lastKeepAliveCseq = -1
+    /** CSeq -> comando PTZ pendente de resposta (issue #29: casar CSeq com comando). */
+    private val ptzByCseq = LinkedHashMap<Int, String>()
+    private val ptzQueue = java.util.concurrent.ArrayBlockingQueue<String>(32)
+    @Volatile private var ptzThread: Thread? = null
+    /** Loga so o primeiro keepalive OK da sessao (senao inunda o relatorio). */
+    @Volatile private var keepAliveOkLogged = false
     private var depacketizer: VideoDepacketizer = HevcDepacketizer()
     /** SPS/PPS/VPS anunciados no SDP (base64), usados como CSD inicial. */
     private var sdpSps: ByteArray? = null
@@ -125,6 +136,11 @@ class RtspClient(
     @Volatile private var sessionUrl = ""
     /** Ultimo access unit de video recebido (0 = nenhum ainda). */
     @Volatile private var lastAuMs = 0L
+    /** Ultimo pacote de video RTP (mesmo sem AU fechado) e o 1o da sessao. */
+    @Volatile private var lastVideoPacketMs = 0L
+    @Volatile private var firstVideoPacketMs = 0L
+    /** Video fluindo sem nenhum access unit: avisa uma vez por sessao (#28). */
+    @Volatile private var noAuWarned = false
 
     private val transports = listOf(
         "RTP/AVP/TCP;unicast;interleaved=0-1",
@@ -151,11 +167,13 @@ class RtspClient(
     fun start() {
         if (running) return
         running = true
+        ptzThread = Thread(::ptzLoop, "rtsp-ptz").apply { isDaemon = true }.also { it.start() }
         Thread(::runLoop, "rtsp-client").apply { isDaemon = true }.start()
     }
 
     fun stop() {
         running = false
+        ptzThread?.interrupt()
         synchronized(retryLock) { retryLock.notifyAll() }
         runCatching { socket?.close() }
     }
@@ -379,6 +397,11 @@ class RtspClient(
         firstPacketLogged = false
         // Relogio do watchdog: conta a partir de agora, nao da sessao anterior.
         lastAuMs = System.currentTimeMillis()
+        firstVideoPacketMs = 0L
+        lastVideoPacketMs = 0L
+        noAuWarned = false
+        keepAliveOkLogged = false
+        synchronized(writeLock) { ptzByCseq.clear() }
         listener.onConnected()
         YooLog.add("INFO", "RTSP", "conectado (SETUP OK, PLAY enviado)")
         streamLoop()
@@ -682,8 +705,13 @@ class RtspClient(
      * Em 401 com desafio Digest (e senha configurada), calcula o Authorization
      * e reenvia a mesma requisicao uma vez.
      */
-    private fun request(line: String, headers: List<String>, readResponse: Boolean = true): String {
-        val first = send(line, headers, readResponse)
+    private fun request(
+        line: String,
+        headers: List<String>,
+        readResponse: Boolean = true,
+        ptzTag: String? = null
+    ): String {
+        val first = send(line, headers, readResponse, ptzTag)
         if (!readResponse) return ""
         if (statusCode(first) == 401 && password.isNotEmpty()) {
             val challenge = responseHeader(first, "WWW-Authenticate")?.trim()
@@ -711,12 +739,20 @@ class RtspClient(
         return first
     }
 
-    private fun send(line: String, headers: List<String>, readResponse: Boolean = true): String {
+    private fun send(line: String, headers: List<String>, readResponse: Boolean = true, ptzTag: String? = null): String {
         synchronized(writeLock) {
             cseq += 1
             lastRequestCseq = cseq
             // Guarda o CSeq do PTZ para o streamLoop reconhecer a resposta.
-            if (line.startsWith("SET_PARAMETER")) lastPtzCseq = cseq
+            if (ptzTag != null && line.startsWith("SET_PARAMETER")) {
+                ptzByCseq[cseq] = ptzTag
+                while (ptzByCseq.size > 12) {
+                    ptzByCseq.remove(ptzByCseq.keys.first())
+                }
+                // Issue #29: cada comando no log com o CSeq — a resposta casa
+                // pelo CSeq, e o 200 OK so prova aceite, nao movimento fisico.
+                YooLog.add("INFO", "PTZ", "enviado: $ptzTag (CSeq $cseq)")
+            }
             if (line.startsWith("GET_PARAMETER") || line.startsWith("OPTIONS")) lastKeepAliveCseq = cseq
             val sb = StringBuilder()
             sb.append(line).append("\r\n")
@@ -820,6 +856,19 @@ class RtspClient(
                 YooLog.add("WARN", "RTSP", "sem video ha ${secs}s; refazendo a sessao")
                 throw RuntimeException("stream stalled (${secs}s without video)")
             }
+            // Pacotes de video fluindo e NENHUM access unit fechado em 10s: o
+            // stream nunca chega ao decoder e a tela fica preta sem erro algum
+            // (issue #28). Sem este aviso o relatorio nao diz nada entre o
+            // "1o pacote de video" e o fim da sessao.
+            if (!noAuWarned && firstVideoPacketMs > 0 && auCount == 0 &&
+                System.currentTimeMillis() - firstVideoPacketMs > NO_AU_TIMEOUT_MS
+            ) {
+                noAuWarned = true
+                YooLog.add(
+                    "WARN", "RTSP",
+                    "video chega ha ${NO_AU_TIMEOUT_MS / 1000}s sem fechar nenhum access unit"
+                )
+            }
             val n = try {
                 stream.read(chunk)
             } catch (_: SocketTimeoutException) {
@@ -858,21 +907,33 @@ class RtspClient(
                         ?.groupValues?.get(1)?.toIntOrNull()
                     val respCseq = Regex("CSeq:\\s*(\\d+)", RegexOption.IGNORE_CASE).find(text)
                         ?.groupValues?.get(1)?.toIntOrNull()
-                    if (code != null && respCseq != null && respCseq == lastPtzCseq) {
-                        // Resposta de um SET_PARAMETER de PTZ: informa sem derrubar o stream.
-                        listener.onPtzResult(code)
-                    } else if (code != null && code >= 400 && respCseq == lastKeepAliveCseq) {
-                        // Sessao expirada/recusada: reconectar JÁ em vez de
-                        // esperar o socket morrer (que pode levar 1 minuto).
-                        if (code == 454 || code == 401 || code == 403) {
-                            YooLog.add("WARN", "RTSP", "keepalive recusado ($code); refazendo a sessao")
-                            throw RuntimeException("keepalive rejected: $code")
+                    val ptzCommand = synchronized(writeLock) {
+                        respCseq?.let { ptzByCseq.remove(it) }
+                    }
+                    if (code != null && ptzCommand != null) {
+                        // Resposta de um SET_PARAMETER de PTZ: informa sem derrubar
+                        // o stream. O CSeq casa 1:1 com o comando enviado (issue #29).
+                        YooLog.add("INFO", "PTZ", "resposta $code para $ptzCommand (CSeq $respCseq)")
+                        listener.onPtzResult(code, ptzCommand)
+                    } else if (code != null && respCseq == lastKeepAliveCseq) {
+                        // Resposta do keepalive — o "CSeq sem comando" que
+                        // aparecia no relatorio sem explicacao (issue #29).
+                        if (code >= 400) {
+                            // Sessao expirada/recusada: reconectar JÁ em vez de
+                            // esperar o socket morrer (que pode levar 1 minuto).
+                            if (code == 454 || code == 401 || code == 403) {
+                                YooLog.add("WARN", "RTSP", "keepalive recusado ($code); refazendo a sessao")
+                                throw RuntimeException("keepalive rejected: $code")
+                            }
+                            if (code == 405) {
+                                keepAliveWithOptions = true
+                                YooLog.add("INFO", "RTSP", "keepalive por OPTIONS")
+                            }
+                            Log.w(TAG, "keepalive respondeu $code; seguindo")
+                        } else if (!keepAliveOkLogged) {
+                            keepAliveOkLogged = true
+                            YooLog.add("INFO", "RTSP", "keepalive OK (CSeq $respCseq)")
                         }
-                        if (code == 405) {
-                            keepAliveWithOptions = true
-                            YooLog.add("INFO", "RTSP", "keepalive por OPTIONS")
-                        }
-                        Log.w(TAG, "keepalive respondeu $code; seguindo")
                     } else if (code != null && code >= 400) {
                         YooLog.add("ERROR", "RTSP", "camera respondeu: $firstLine")
                         throw RuntimeException("camera replied: $firstLine")
@@ -918,6 +979,9 @@ class RtspClient(
         }
 
         if (payloadLen <= 0) return
+        val now = System.currentTimeMillis()
+        lastVideoPacketMs = now
+        if (firstVideoPacketMs == 0L) firstVideoPacketMs = now
         if (!firstPacketLogged) {
             firstPacketLogged = true
             YooLog.add("INFO", "RTSP", "1o pacote de video: pt=$payloadType ${payloadLen}B")
@@ -990,23 +1054,51 @@ class RtspClient(
     }
 
     /**
-     * PTZ pela MESMA sessao do stream (a camera aceita poucas sessoes simultaneas).
-     * A resposta chega pelo streamLoop e e reportada em onPtzResult.
+     * PTZ pela MESMA sessao do stream (a camera aceita poucas sessoes
+     * simultaneas). A resposta chega pelo streamLoop e e reportada em
+     * onPtzResult, com o CSeq casado com o comando (issue #29).
+     *
+     * Um unico worker em fila (antes: uma thread por comando — segurar o
+     * botao criaria dezenas delas).
      */
     fun sendPtz(command: String) {
         if (!running) {
             listener.onError("PTZ $command: not connected", null)
             return
         }
-        Thread({
-            runCatching {
-                request(
-                    "SET_PARAMETER ${sessionUrl.ifEmpty { baseUrl }} RTSP/1.0",
-                    listOf("Content-type: ptzCmd: $command"),
-                    readResponse = false
-                )
-                Log.i(TAG, "PTZ enviado: $command")
-            }.onFailure { listener.onError("PTZ $command: ${it.message}", it) }
-        }, "rtsp-ptz").apply { isDaemon = true }.start()
+        if (!ptzQueue.offer(command)) {
+            // Segurar o botao repete o comando a cada 400ms: descarta o mais
+            // antigo em vez de derrubar a fila (a camera so precisa do ultimo).
+            ptzQueue.poll()
+            ptzQueue.offer(command)
+        }
+    }
+
+    private fun ptzLoop() {
+        try {
+            while (running) {
+                val command = try {
+                    ptzQueue.take()
+                } catch (_: InterruptedException) {
+                    break
+                }
+                runCatching {
+                    request(
+                        "SET_PARAMETER ${sessionUrl.ifEmpty { baseUrl }} RTSP/1.0",
+                        listOf("Content-type: ptzCmd: $command"),
+                        readResponse = false,
+                        ptzTag = command
+                    )
+                    Log.i(TAG, "PTZ enviado: $command")
+                }.onFailure {
+                    // Socket morto (reconexao em andamento, por exemplo): WARN no
+                    // relatorio; a resposta da camera, quando chega, e o
+                    // onPtzResult que conta.
+                    YooLog.add("WARN", "PTZ", "falha ao enviar $command: ${it.message}")
+                }
+            }
+        } finally {
+            ptzQueue.clear()
+        }
     }
 }

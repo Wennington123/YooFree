@@ -11,16 +11,46 @@ import java.io.ByteArrayOutputStream
  *  - tipo 49  : FU (fragmentation unit)
  *  - tipo 50  : PACI (ignorado)
  *
- * O bit marker do RTP indica o fim de um access unit.
+ * O bit marker do RTP indica o fim de um access unit. Nem toda camera seta o
+ * bit (issue #28): nesses firmwares quem delimita o AU e a troca de timestamp
+ * do RTP (RFC 7798 7.2.2) — timestamp novo = quadro novo.
  */
 class HevcDepacketizer : VideoDepacketizer {
 
     private val au = ArrayList<ByteArray>()
     private var fu = ByteArrayOutputStream()
+    /** Timestamp do AU sendo acumulado. */
+    private var auTs = -1L
 
     override fun onRtpPayload(payload: ByteArray, length: Int, marker: Boolean, ts: Long): AccessUnit? {
         if (length < 2) return null
+
+        // Timestamp novo = quadro novo (RFC 7798 7.2.2): fecha o AU pendente
+        // sem depender do bit marker — firmware sem marker deixava a tela
+        // preta "Conectado" para sempre (issue #28). Fragmento de FU que
+        // atravessou a fronteira ficou sem final: descarta para nao vazar
+        // no proximo.
+        if (ts != auTs) {
+            val flushed = if (au.isNotEmpty()) AccessUnit(au.toList(), auTs) else null
+            au.clear()
+            fu.reset()
+            accumulate(payload, length, ts)
+            if (flushed != null) return flushed
+        } else {
+            accumulate(payload, length, ts)
+        }
+
+        if (marker && au.isNotEmpty()) {
+            val out = AccessUnit(au.toList(), ts)
+            au.clear()
+            return out
+        }
+        return null
+    }
+
+    private fun accumulate(payload: ByteArray, length: Int, ts: Long) {
         val type = (payload[0].toInt() ushr 1) and 0x3F
+        auTs = ts
 
         when {
             type <= 47 -> au.add(payload.copyOf(length))
@@ -57,17 +87,9 @@ class HevcDepacketizer : VideoDepacketizer {
                 }
                 if (end && fu.size() > 0) {
                     au.add(fu.toByteArray())
-                    fu = ByteArrayOutputStream()
+                    fu.reset()
                 }
             }
         }
-
-        if (marker) {
-            if (au.isEmpty()) return null
-            val out = AccessUnit(au.toList(), ts)
-            au.clear()
-            return out
-        }
-        return null
     }
 }

@@ -3,7 +3,7 @@
 import datetime as dt
 from pathlib import Path
 
-from PySide6.QtCore import QObject, QPointF, Qt, Signal
+from PySide6.QtCore import QObject, QPointF, Qt, QTimer, Signal
 from PySide6.QtGui import QIcon, QImage, QPainter
 from PySide6.QtWidgets import (
     QApplication,
@@ -178,8 +178,11 @@ class MainWindow(QWidget):
         self.btn_rotate.clicked.connect(self._rotate)
         self.btn_zoom_out = QPushButton("−")
         self.btn_zoom_in = QPushButton("+")
-        self.btn_zoom_out.clicked.connect(lambda: self._zoom(-ZOOM_STEP))
-        self.btn_zoom_in.clicked.connect(lambda: self._zoom(ZOOM_STEP))
+        # Toque rapido = zoom digital da tela (como antes); segurar = zoom da
+        # CAMERA (ZOOM_OUT/ZOOM_IN repetidos, ZOOM_STOP ao soltar) — issue #29.
+        for btn, zoom_in in ((self.btn_zoom_in, True), (self.btn_zoom_out, False)):
+            btn.pressed.connect(lambda z=zoom_in: self._zoom_press(z))
+            btn.released.connect(lambda z=zoom_in: self._zoom_release(z))
         self.zoom_label = QLabel("1.0x")
 
         top = QHBoxLayout()
@@ -195,12 +198,20 @@ class MainWindow(QWidget):
 
         ptz = QHBoxLayout()
         self.ptz_buttons = {}
-        for label, cmd in (("^", "UP"), ("v", "DWON"), ("<", "LEFT"), (">", "RIGHT")):
+        for label, cmd in (("^", "UP"), ("v", "DOWN"), ("<", "LEFT"), (">", "RIGHT")):
             b = QPushButton(label)
             b.setObjectName("ptz")
             b.setFixedWidth(48)
             b.setEnabled(False)
-            b.clicked.connect(lambda _=False, c=cmd: self.controller.ptz(c))
+            # Ciclo de pressionar/soltar (issue #29): o comando sai no pressed
+            # e repete no autoRepeat enquanto o botao fica segurado; o
+            # released manda o STOP. Antes so saia no clicked (ACTION_UP).
+            b.setAutoRepeat(True)
+            b.setAutoRepeatDelay(400)
+            b.setAutoRepeatInterval(400)
+            b.pressed.connect(lambda c=cmd: self.controller.ptz(c))
+            b.clicked.connect(lambda _=False, c=cmd: self._ptz_repeat(c))
+            b.released.connect(lambda: self.controller.ptz("STOP"))
             self.ptz_buttons[cmd] = b
             ptz.addWidget(b)
         ptz.addStretch(1)
@@ -242,6 +253,53 @@ class MainWindow(QWidget):
         self.video.zoom = min(MAX_ZOOM, max(MIN_ZOOM, self.video.zoom + delta))
         self.zoom_label.setText(f"{self.video.zoom:.1f}x")
         self.video.update()
+
+    # ------------------------------------------------- zoom da camera (hold)
+
+    def _zoom_press(self, zoom_in):
+        # Espera o tempo de long-press: se o dedo soltar antes, e um toque
+        # rapido (zoom digital, como sempre foi).
+        timer = QTimer(self)
+        timer.setSingleShot(True)
+        timer.timeout.connect(lambda z=zoom_in: self._zoom_hold_begin(z))
+        timer.start(400)
+        self._zoom_hold_timer = timer
+
+    def _zoom_hold_begin(self, zoom_in):
+        self._zoom_held = zoom_in
+        self._zoom_send(zoom_in)
+        repeat = QTimer(self)
+        repeat.timeout.connect(lambda z=zoom_in: self._zoom_send(z))
+        repeat.start(400)
+        self._zoom_repeat = repeat
+
+    def _zoom_send(self, zoom_in):
+        self.controller.ptz("ZOOM_IN" if zoom_in else "ZOOM_OUT")
+
+    def _zoom_release(self, zoom_in):
+        timer = getattr(self, "_zoom_hold_timer", None)
+        if timer is not None:
+            timer.stop()
+            timer.deleteLater()
+            self._zoom_hold_timer = None
+        repeat = getattr(self, "_zoom_repeat", None)
+        if repeat is not None:
+            repeat.stop()
+            repeat.deleteLater()
+            self._zoom_repeat = None
+        held = getattr(self, "_zoom_held", None)
+        if held is None:
+            self._zoom(ZOOM_STEP if zoom_in else -ZOOM_STEP)
+        else:
+            self.controller.ptz("ZOOM_STOP")
+            self._zoom_held = None
+
+    def _ptz_repeat(self, cmd):
+        # autoRepeat so quando o botao continua pressionado; o click do
+        # release (ja solto) nao repete.
+        b = self.ptz_buttons.get(cmd)
+        if b is not None and b.isDown():
+            self.controller.ptz(cmd)
 
     # ---------------------------------------------------------------- callbacks
 

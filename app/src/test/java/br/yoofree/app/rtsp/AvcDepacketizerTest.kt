@@ -84,4 +84,53 @@ class AvcDepacketizerTest {
         val au = rtp(stapA(sps, pps), marker = true)
         assertEquals(listOf(sps.toList(), pps.toList()), au!!.nals.map { it.toList() })
     }
+
+    // ------------------------------------------------- issue #28 (sem marker)
+
+    @Test
+    fun `sem marker o access unit fecha na troca de timestamp`() {
+        assertNull(rtp(byteArrayOf(0x65, 0x0A), marker = false, ts = 1000))
+        val au = rtp(byteArrayOf(0x41, 0x0B), marker = false, ts = 3033)
+        assertEquals(listOf(byteArrayOf(0x65, 0x0A).toList()), au!!.nals.map { it.toList() })
+        assertEquals(1000L, au.rtpTimestamp)
+    }
+
+    @Test
+    fun `camera sem marker produz um au por timestamp`() {
+        // SPS/PPS na mesma ts agrupam num AU so; o IDR na ts seguinte abre outro.
+        assertNull(rtp(byteArrayOf(0x67, 0x01), marker = false, ts = 1000))
+        assertNull(rtp(byteArrayOf(0x68, 0x02), marker = false, ts = 1000))
+        val idr = rtp(byteArrayOf(0x65, 0x03), marker = false, ts = 3033)
+        assertEquals(2, idr!!.nals.size)
+        assertEquals(1000L, idr.rtpTimestamp)
+        val next = rtp(byteArrayOf(0x41, 0x04), marker = false, ts = 3066)
+        assertEquals(1, next!!.nals.size)
+        assertEquals(3033L, next.rtpTimestamp)
+    }
+
+    @Test
+    fun `fu incompleto na fronteira de timestamp nao vaza no proximo`() {
+        assertNull(rtp(fuPayload(start = true, end = false, nri = 3, type = 5, data = "ABC".toByteArray()), marker = false, ts = 1000))
+        assertNull(rtp(byteArrayOf(0x41, 0x0C), marker = false, ts = 3033))
+        // Continuacao do FU que morreu na fronteira: descartada (buffer limpo),
+        // em vez de somar no proximo fragmento.
+        assertNull(rtp(fuPayload(start = false, end = false, nri = 3, type = 5, data = "LIXO".toByteArray()), marker = false, ts = 3033))
+        val au = rtp(fuPayload(start = true, end = true, nri = 3, type = 1, data = "XY".toByteArray()), marker = true, ts = 3033)
+        assertEquals(2, au!!.nals.size)
+        // NAL reconstruido do FU limpo: header (nri 3, tipo 1) + "XY".
+        assertEquals(0x61.toByte(), au.nals[1][0])
+        assertEquals("XY".toByteArray().toList(), au.nals[1].drop(1).toList())
+    }
+
+    @Test
+    fun `au fechado por marker na ts nova sai antes do au novo`() {
+        // Camera hibrida: marker em alguns pacotes. O AU anterior sai primeiro;
+        // o AU novo (com marker) espera a proxima fronteira — ordem preservada.
+        assertNull(rtp(byteArrayOf(0x65, 0x0A), marker = false, ts = 1000))
+        val anterior = rtp(byteArrayOf(0x65, 0x0B), marker = true, ts = 3033)
+        assertEquals(1000L, anterior!!.rtpTimestamp)
+        val novo = rtp(byteArrayOf(0x65, 0x0C), marker = false, ts = 3066)
+        assertEquals(3033L, novo!!.rtpTimestamp)
+        assertEquals(listOf(byteArrayOf(0x65, 0x0B).toList()), novo.nals.map { it.toList() })
+    }
 }

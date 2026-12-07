@@ -96,8 +96,11 @@ class CameraSession(
         if (sps != null && pps != null) decoder.setCsd(sps, pps, vps)
     }
 
-    override fun onPtzResult(code: Int) {
-        if (code >= 400) onState(res.getString(R.string.status_ptz_refused, code))
+    override fun onPtzResult(code: Int, command: String) {
+        // STOP/ZOOM_STOP: cameras que nao conhecem o comando podem recusar; o
+        // log ja registrou a resposta — nao precisa assustar quem usa.
+        if (code < 400 || command == "STOP" || command == "ZOOM_STOP") return
+        onState(res.getString(R.string.status_ptz_refused, command, code))
     }
 
     fun isRecording(): Boolean = muxer != null
