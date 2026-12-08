@@ -436,6 +436,16 @@ Ambiente de teste no desktop (sem celular físico), montado em 2026-11:
    paga de desenvolvedor para distribuir. Alternativa de curto prazo: exibir a
    câmera em apps de terceiros que aceitem RTSP, o que hoje não funciona por causa
    do `DESCRIBE 400` (veja a explicação do cliente RTSP próprio abaixo).
+3. 🔍 **Validar o campo de IP** — checar `host[:porta]` na entrada (regex) antes de
+   tentar conectar. Hoje um texto malformado cai direto no ciclo de reconexão com
+   erro genérico: no teste da 1.0.20 no emulador Docker, um campo com dois
+   endereços concatenados gerou 5 tentativas falhas em vez de um aviso imediato.
+4. 🎬 **Gravação começando no primeiro IDR** — segurar o início do MP4 até o próximo
+   keyframe e descartar os frames pré-IDR. Ao gravar no meio de um GOP, os
+   primeiros segundos saem com artifacts de concealment até o próximo IDR (um a
+   cada ~5s no firmware testado) — na gravação de 18s do teste da 1.0.20, o trecho
+   antes do primeiro IDR decodificou com referências faltando (55 frames perdidos
+   de 182).
 
 ## No futuro (implementações e sugestões)
 
