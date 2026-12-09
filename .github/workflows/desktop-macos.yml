@@ -33,10 +33,10 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          # macos-14 e arm64 (M1/M2/M3/M4). macos-15-intel e o unico x86_64
+          # macos-15 e arm64 (M1/M2/M3/M4). macos-15-intel e o unico x86_64
           # que sobrou no Actions (aposentado em agosto/2027).
           - arch: arm64
-            runner: macos-14
+            runner: macos-15
           - arch: x86_64
             runner: macos-15-intel
     runs-on: ${{ matrix.runner }}

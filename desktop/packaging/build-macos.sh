@@ -91,8 +91,10 @@ libs = pathlib.Path(av.__file__).resolve().parent.parent / "av.libs"
 print(libs if libs.is_dir() else "")
 EOF
 )"
+# bash 3.2 do macOS quebra em "${EXTRA[@]}" com set -u quando a lista esta
+# vazia: usa a expansao condicional ${EXTRA[@]+...} abaixo.
 EXTRA=()
-if [ -n "$AV_LIBS" ]; then EXTRA+=(--add-binary "$AV_LIBS/*:av.libs"); fi
+if [ -n "$AV_LIBS" ]; then EXTRA=(--add-binary "$AV_LIBS/*:av.libs"); fi
 
 "$PY" -m PyInstaller --noconfirm --clean --onedir --windowed \
   --name YooFree \
@@ -101,7 +103,7 @@ if [ -n "$AV_LIBS" ]; then EXTRA+=(--add-binary "$AV_LIBS/*:av.libs"); fi
   --distpath "$DIST" --workpath "$BUILD/work" --specpath "$BUILD" \
   --collect-submodules yoofree --collect-data yoofree \
   --collect-binaries av --collect-data av \
-  "${EXTRA[@]}" \
+  ${EXTRA[@]+"${EXTRA[@]}"} \
   --exclude-module tkinter --exclude-module gi \
   main.py > "$BUILD/pyinstaller.log" 2>&1 || { tail -40 "$BUILD/pyinstaller.log"; exit 1; }
 
