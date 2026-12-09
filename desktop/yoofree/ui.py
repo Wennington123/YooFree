@@ -1,6 +1,7 @@
 """Interface do YooFree desktop (PySide6)."""
 
 import datetime as dt
+import sys
 from pathlib import Path
 
 from PySide6.QtCore import QObject, QPointF, Qt, QTimer, Signal
@@ -24,9 +25,12 @@ MIN_ZOOM, MAX_ZOOM, ZOOM_STEP = 1.0, 5.0, 0.5
 
 
 def default_output_dir() -> Path:
-    """Pasta de gravacao (~/Videos/YooFree), funcionando tambem no Windows."""
-    videos = Path.home() / "Videos"
-    base = videos if videos.is_dir() else Path.home()
+    """Pasta de gravacao, respeitando a convencao de cada sistema."""
+    if sys.platform == "darwin":
+        base = Path.home() / "Movies"        # ~/Movies/YooFree no macOS
+    else:
+        videos = Path.home() / "Videos"      # Linux/Windows
+        base = videos if videos.is_dir() else Path.home()
     return base / "YooFree"
 
 

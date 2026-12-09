@@ -1,7 +1,7 @@
 # YooFree
 
 Cliente **aberto e sem anúncios** para câmeras **Yoosee / GW (Gwell)**, para
-**Android 7+** e **Linux** (x86_64).
+**Android 7+**, **Linux** (x86_64) e **macOS** (Apple Silicon e Intel).
 
 Fala direto com a câmera na sua rede local: **sem nuvem, sem conta, sem IA,
 sem telemetria**. Só você e a sua câmera.
@@ -64,13 +64,15 @@ sem telemetria**. Só você e a sua câmera.
 |---|---|---|
 | **Android** 7+ | `YooFree-1.0.19.apk` (assinado) | [APK direto](../../releases/download/android-latest/YooFree.apk) · [F-Droid](https://f-droid.org/packages/br.yoofree.app/) · [Zapstore](https://zapstore.dev/apps/br.yoofree.app) · [Komi Store](https://github-store.org/app?repo=Wennington123/YooFree) · [RepoStore](https://repostore.in/) |
 | **Linux** x86_64 | `YooFree-x86_64.AppImage` 0.2.1 (sem root, 116 MB) | [AppImage direto](../../releases/download/desktop-latest/YooFree-x86_64.AppImage) · [tar.gz + install.sh](../../releases/download/desktop-latest/yoofree-desktop.tar.gz) |
+| **macOS** Apple Silicon | `YooFree-arm64.dmg` 0.2.1 (M1/M2/M3/M4) | [DMG direto](../../releases/download/desktop-latest/YooFree-arm64.dmg) · [.zip](../../releases/download/desktop-latest/YooFree-arm64.zip) |
+| **macOS** Intel | `YooFree-x86_64.dmg` 0.2.1 | [DMG direto](../../releases/download/desktop-latest/YooFree-x86_64.dmg) · [.zip](../../releases/download/desktop-latest/YooFree-x86_64.zip) |
 | **Windows** | 🚧 em desenvolvimento | [acompanhe](#todo) |
 | **iOS** | 🚧 em desenvolvimento | [acompanhe](#todo) |
 
 As versões são publicadas separadas por plataforma: tags `v1.0.x` (Android) e
-`desktop-v0.x` (Linux). Os links acima apontam para os aliases `android-latest` e
-`desktop-latest`, que são atualizados a cada release — a versão exata fica na
-página da release.
+`desktop-v0.x` (Linux e macOS). Os links acima apontam para os aliases
+`android-latest` e `desktop-latest`, que são atualizados a cada release — a
+versão exata fica na página da release.
 
 > **Já funcionam sem aprovação:** [F-Droid](https://f-droid.org/packages/br.yoofree.app/)
 > (publicado), [Obtainium](https://github.com/ImranR98/Obtainium)
@@ -108,6 +110,7 @@ implementado.
 |---|---|
 | **Android** | Android 7.0 (API 24) ou superior — o app compila com `compileSdk 34` / `targetSdk 34` |
 | **Linux** | x86_64, glibc 2.35 ou superior (Ubuntu 22.04+, Debian 12+, Fedora 36+, Arch, openSUSE e derivadas). O AppImage já traz Python, PySide6 e FFmpeg |
+| **macOS** | 12 (Monterey) ou superior, Apple Silicon ou Intel. O `.dmg` já traz Python, PySide6 e FFmpeg |
 | **Rede** | Celular/computador no **mesmo Wi‑Fi** da câmera |
 | **Câmera** | Yoosee / GW (Gwell) com RTSP em `IP:554`. Senha só se o firmware exigir (HTTP Digest, usuário `admin`) |
 
@@ -158,6 +161,38 @@ curl -fsSL https://raw.githubusercontent.com/Wennington123/YooFree/main/desktop/
 ```
 
 Detalhes de build e estrutura: [desktop/README.md](desktop/README.md).
+
+### macOS
+
+Baixe o `.dmg` da sua arquitetura — **arm64** (Apple Silicon: M1/M2/M3/M4) ou
+**x86_64** (Intel) — abra e arraste o **YooFree** para a pasta *Aplicativos*.
+
+O app não passa pela App Store nem é notarizado (notarização exige conta paga
+da Apple), então na primeira abertura o Gatekeeper avisa. Libere uma vez:
+
+1. Tente abrir o app e feche o aviso.
+2. **Ajustes do Sistema → Privacidade e Segurança** → role até *"YooFree foi
+   bloqueado"* → **Abrir Mesmo Assim**.
+
+Ou, pelo Terminal:
+
+```bash
+xattr -dr com.apple.quarantine /Applications/YooFree.app
+open /Applications/YooFree.app
+```
+
+Na primeira conexão o macOS pergunta se o YooFree pode acessar a **rede local**
+— é por aí que ele fala com a câmera (`IP:554`). Sem essa permissão o vídeo não
+chega.
+
+Pela linha de comando (já conectando):
+
+```bash
+open -a YooFree --args --host 192.168.1.2
+```
+
+> A assinatura é ad-hoc (sem conta de desenvolvedor): o binário sai do mesmo
+> workflow deste repositório, então dá para conferir o SHA-256 na release.
 
 ## Uso
 
@@ -316,7 +351,7 @@ No CI, os mesmos valores vêm de secrets (`YOOFREE_KEYSTORE_BASE64`,
 `YOOFREE_STORE_PASSWORD`, `YOOFREE_KEY_ALIAS`, `YOOFREE_KEY_PASSWORD`) e o build
 cai para debug se eles não existirem.
 
-**Desktop (Linux)** — Python 3.9+:
+**Desktop (Linux e macOS)** — Python 3.9+:
 
 ```bash
 cd desktop
@@ -324,13 +359,21 @@ python3 -m venv .venv && . .venv/bin/activate
 pip install -r requirements.txt
 python3 main.py --host 192.168.1.2      # rodar do código
 
-bash packaging/build-appimage.sh        # YooFree-<versão>-x86_64.AppImage
+bash packaging/build-appimage.sh        # YooFree-<versão>-x86_64.AppImage (Linux)
 bash packaging/build-release.sh         # yoofree-desktop.tar.gz (para o install.sh)
+```
+
+No **macOS** (precisa rodar em macOS — PyInstaller não faz cross-compile; o CI
+usa o runner `macos-14`/`macos-15-intel`):
+
+```bash
+bash packaging/build-macos.sh           # YooFree-<versão>-<arch>.dmg + .zip
 ```
 
 O AppImage é montado no CI com PyInstaller (onedir) + `appimagetool` em
 `ubuntu-22.04` (glibc 2.35) e força o backend PyAV, sem depender do GStreamer do
-sistema.
+sistema. O `.app` do macOS segue o mesmo caminho (PyInstaller onedir +
+`--windowed`), com assinatura **ad-hoc** e DMG montado pelo `hdiutil`.
 
 ### Testes
 
@@ -360,6 +403,9 @@ gh workflow run build.yml -f release_tag=v1.0.19
 
 # Desktop Linux: bump desktop/yoofree/__init__.py antes, tag desktop-v0.2.2
 gh workflow run desktop-linux.yml -f release_tag=desktop-v0.2.2
+
+# Desktop macOS: publica arm64 (.dmg/.zip) e x86_64 na mesma tag
+gh workflow run desktop-macos.yml -f release_tag=desktop-v0.2.2
 ```
 
 O F-Droid pega a versão nova sozinho: o metadata em `fdroiddata` usa
@@ -378,7 +424,7 @@ app/          app Android (Kotlin + Compose)
   src/test/       testes unitários de JVM
 desktop/      app desktop (Python + PySide6)
   yoofree/        cliente RTSP, depacketizer HEVC, muxer MP4, UI
-  packaging/      install.sh, uninstall.sh, build do AppImage e do tar.gz
+  packaging/      install.sh, uninstall.sh, build do AppImage/tar.gz e do .dmg/.app
 assets/       ícone (SVG) + QR do Pix
 site/         página oficial (GitHub Pages)
 docs/         pesquisa de protocolo (engenharia reversa dos apps oficiais)

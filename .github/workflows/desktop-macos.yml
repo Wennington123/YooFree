@@ -1,0 +1,146 @@
+name: desktop-macos
+
+# .app + .dmg + .zip do cliente desktop para macOS (Apple Silicon e Intel).
+# Roda nos runners macOS gratuitos do GitHub: nenhum Mac na mao e necessario.
+# O app sai com assinatura ad-hoc (roda sem conta de desenvolvedor); sem
+# notarizacao o Gatekeeper avisa na primeira abertura.
+on:
+  push:
+    branches: [ main ]
+    paths:
+      - 'desktop/**'
+      - 'assets/**'
+      - '.github/workflows/desktop-macos.yml'
+  pull_request:
+    paths:
+      - 'desktop/**'
+      - 'assets/**'
+      - '.github/workflows/desktop-macos.yml'
+  workflow_dispatch:
+    inputs:
+      release_tag:
+        description: 'Tag da release (ex.: desktop-v0.2.2). Vazio = apenas builda.'
+        required: false
+        default: ''
+
+permissions:
+  contents: write
+
+jobs:
+  macos:
+    name: macOS ${{ matrix.arch }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          # macos-14 e arm64 (M1/M2/M3/M4). macos-15-intel e o unico x86_64
+          # que sobrou no Actions (aposentado em agosto/2027).
+          - arch: arm64
+            runner: macos-14
+          - arch: x86_64
+            runner: macos-15-intel
+    runs-on: ${{ matrix.runner }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+          cache: pip
+          cache-dependency-path: desktop/requirements.txt
+
+      - name: Dependencias Python
+        run: pip install -r desktop/requirements.txt pyinstaller
+
+      - name: Build do .app + .dmg + .zip
+        env:
+          ARCH: ${{ matrix.arch }}
+        run: bash desktop/packaging/build-macos.sh
+
+      - name: Conferir assinatura
+        run: |
+          codesign --verify --deep --strict "build/macos/dist/YooFree.app"
+          codesign -dv "build/macos/dist/YooFree.app" 2>&1 | grep -E 'Identifier|Signature'
+          file "build/macos/dist/YooFree.app/Contents/MacOS/YooFree"
+
+      - name: Upload .dmg
+        uses: actions/upload-artifact@v4
+        with:
+          name: yoofree-macos-${{ matrix.arch }}-dmg
+          path: YooFree-*-${{ matrix.arch }}.dmg
+          if-no-files-found: error
+
+      - name: Upload .zip
+        uses: actions/upload-artifact@v4
+        with:
+          name: yoofree-macos-${{ matrix.arch }}-zip
+          path: YooFree-*-${{ matrix.arch }}.zip
+          if-no-files-found: error
+
+  # Publica os dois arquiteturas juntas, depois que as duas buildarem.
+  publish:
+    if: inputs.release_tag != ''
+    needs: macos
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: yoofree-macos-*
+          merge-multiple: true
+          path: assets-macos
+
+      - name: Publicar na release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ inputs.release_tag }}
+          SHA: ${{ github.sha }}
+        run: |
+          cd assets-macos
+          ls -lh
+          VERSION="$(ls YooFree-*-arm64.dmg | sed -E 's#^YooFree-(.*)-arm64\.dmg$#\1#')"
+
+          # nomes fixos dentro da release: o README/site apontam para
+          # releases/download/desktop-latest/<arquivo>
+          for arch in arm64 x86_64; do
+            dmg="YooFree-${VERSION}-${arch}.dmg"
+            zip="YooFree-${VERSION}-${arch}.zip"
+            [ -f "$dmg" ] && cp "$dmg" "YooFree-${arch}.dmg"
+            [ -f "$zip" ] && cp "$zip" "YooFree-${arch}.zip"
+          done
+
+          ASSETS=()
+          for f in YooFree-*-*.dmg YooFree-*-*.zip YooFree-arm64.dmg YooFree-arm64.zip \
+                   YooFree-x86_64.dmg YooFree-x86_64.zip; do
+            [ -f "$f" ] && ASSETS+=("$f")
+          done
+
+          NOTES="Desktop macOS ${VERSION} (tag ${TAG}), commit ${SHA:0:7}
+          - YooFree-arm64.dmg: Mac com Apple Silicon (M1/M2/M3/M4)
+          - YooFree-x86_64.dmg: Mac com Intel
+          - YooFree-<arch>.zip: mesma coisa em .zip, para quem preferir
+          Sem notarizacao (conta paga): na primeira abertura o Gatekeeper avisa.
+          Abra Ajustes do Sistema > Privacidade e Seguranca > \"Abrir Mesmo Assim\",
+          ou rode: xattr -dr com.apple.quarantine /Applications/YooFree.app"
+
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release upload "$TAG" "${ASSETS[@]}" --clobber
+          else
+            gh release create "$TAG" "${ASSETS[@]}" \
+              --target "$SHA" \
+              --title "YooFree desktop ${VERSION}" \
+              --notes "$NOTES"
+          fi
+
+          # alias rolling: link estavel, independente de quantas releases existam
+          if ! gh release view desktop-latest >/dev/null 2>&1; then
+            gh release create desktop-latest --target "$SHA" --prerelease \
+              --title "YooFree desktop (latest)" \
+              --notes "Aponta sempre para os pacotes mais recentes do desktop
+          (Linux AppImage/tar.gz e macOS .dmg/.zip).
+          Os arquivos versionados ficam na release desktop-v<versao>."
+          fi
+          FIXED=()
+          for f in YooFree-arm64.dmg YooFree-arm64.zip YooFree-x86_64.dmg YooFree-x86_64.zip; do
+            [ -f "$f" ] && FIXED+=("$f")
+          done
+          gh release upload desktop-latest "${FIXED[@]}" --clobber

@@ -1,13 +1,14 @@
-# YooFree — desktop (Linux e Windows)
+# YooFree — desktop (Linux, macOS e Windows)
 
 Cliente **aberto e sem anúncios** para câmeras **Yoosee / GW (Gwell)** no
-Linux e no Windows 10/11. Fala direto com a câmera na rede local: **sem nuvem,
-sem conta, sem IA**.
+Linux, macOS e Windows 10/11. Fala direto com a câmera na rede local: **sem
+nuvem, sem conta, sem IA**.
 
 Feito em **Python + PySide6**. O vídeo é decodificado por:
 
 - **Linux:** GStreamer (`avdec_h265`) — se não tiver, cai pro PyAV
 - **AppImage:** PyAV (FFmpeg vai dentro do pacote)
+- **macOS:** PyAV (FFmpeg empacotado no wheel)
 - **Windows:** PyAV (FFmpeg empacotado no wheel)
 
 ---
@@ -59,6 +60,47 @@ e a conexão reconecta sozinha se cair.
 
 Desinstalar: `bash packaging/uninstall.sh`
 
+## macOS 12+ (Apple Silicon e Intel)
+
+Baixe o `.dmg` da sua arquitetura e arraste o **YooFree** para *Aplicativos*:
+
+| Arquitetura | Arquivo |
+|---|---|
+| Apple Silicon (M1/M2/M3/M4) | `YooFree-arm64.dmg` |
+| Intel | `YooFree-x86_64.dmg` |
+
+Também tem `.zip` (`YooFree-<arch>.zip`) para quem preferir.
+
+O app **não é notarizado** (a notarização exige conta paga da Apple), então o
+Gatekeeper avisa na primeira abertura:
+
+1. Tente abrir e feche o aviso.
+2. **Ajustes do Sistema → Privacidade e Segurança** → *"YooFree foi bloqueado"*
+   → **Abrir Mesmo Assim**.
+
+Ou pelo Terminal:
+
+```bash
+xattr -dr com.apple.quarantine /Applications/YooFree.app
+open /Applications/YooFree.app
+```
+
+Na primeira conexão o macOS pede permissão de **rede local** — sem ela o app não
+alcança a câmera. Para já abrir conectando:
+
+```bash
+open -a YooFree --args --host 192.168.1.2
+```
+
+Os vídeos vão para `~/Movies/YooFree/`.
+
+Para buildar do código (precisa de macOS):
+
+```bash
+bash packaging/build-macos.sh        # .app + .dmg + .zip da arquitetura atual
+```
+
+
 ## Windows 10 / 11
 
 Escolha pela arquitetura (**Configurações → Sistema → Sobre → Tipo de sistema**):
@@ -109,8 +151,8 @@ YOOFREE_PLAYER=gst python3 main.py    # GStreamer
 1. Aparelho na **mesma rede Wi‑Fi** da câmera.
 2. Digite o **IP da câmera** e clique em **Conectar**.
 3. **PTZ**: `^ v < >`. **Zoom**: `−` / `+` (1x–5x). **Girar**: rotaciona 90°.
-4. **Gravar** salva MP4 em `~/Videos/YooFree/` (Linux) ou
-   `%USERPROFILE%\Videos\YooFree\` (Windows).
+4. **Gravar** salva MP4 em `~/Videos/YooFree/` (Linux),
+   `~/Movies/YooFree/` (macOS) ou `%USERPROFILE%\Videos\YooFree\` (Windows).
 
 ---
 
@@ -135,9 +177,9 @@ yoofree/
   muxer.py       muxer MP4 próprio
   player.py      escolhe o backend
   player_gst.py  backend GStreamer (Linux)
-  player_av.py   backend PyAV/FFmpeg (Windows)
+  player_av.py   backend PyAV/FFmpeg (macOS e Windows)
   ui.py          janela PySide6
-packaging/       install/uninstall, build do tar.gz e workflow do Windows
+packaging/       install/uninstall, build do tar.gz, AppImage, macOS (.app/.dmg) e Windows
 ```
 
 ## Licença
