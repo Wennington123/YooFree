@@ -228,7 +228,7 @@ h2 {
 .sub { color: var(--muted); margin: 0; font-size: 16px; max-width: 62ch; }
 
 /* platform chooser */
-.platforms { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+.platforms { display: grid; grid-template-columns: repeat(auto-fit, minmax(270px, 1fr)); gap: 16px; }
 .platform {
   display: flex; flex-direction: column; gap: 16px;
   background: var(--surface); border: 1px solid var(--line);
@@ -294,7 +294,7 @@ h2 {
 .shot figcaption b { color: var(--muted); font-weight: 500; margin-right: 8px; }
 
 /* downloads */
-.dl-grid { display: grid; grid-template-columns: 1.05fr 0.95fr; gap: 20px; }
+.dl-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 20px; }
 .dl-col {
   background: var(--surface); border: 1px solid var(--line);
   border-radius: var(--r-lg); padding: 24px;
