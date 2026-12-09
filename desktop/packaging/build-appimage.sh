@@ -48,7 +48,7 @@ if [ -n "$AV_LIBS" ]; then EXTRA+=(--add-binary "$AV_LIBS/*:av.libs"); fi
 
 if [ "${SKIP_TEST:-0}" != 1 ]; then
   echo ":: smoke test"
-  QT_QPA_PLATFORM=offscreen YOOFREE_PLAYER=av timeout 60 "$DIST/yoofree" --help >/dev/null
+  QT_QPA_PLATFORM=offscreen YOOFREE_PLAYER=av timeout 60 "$DIST/yoofree" --selftest
 fi
 
 echo ":: AppDir"

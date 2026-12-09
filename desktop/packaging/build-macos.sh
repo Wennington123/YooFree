@@ -136,9 +136,9 @@ codesign --force --deep --sign - "$APP"
 codesign --verify --deep --strict "$APP"
 
 if [ "${SKIP_TEST:-0}" != 1 ]; then
-  echo ":: smoke test"
+  echo ":: smoke test (Qt + FFmpeg carregam de dentro do .app)"
   QT_QPA_PLATFORM=offscreen YOOFREE_PLAYER=av \
-    "$APP/Contents/MacOS/YooFree" --help >/dev/null
+    "$APP/Contents/MacOS/YooFree" --selftest
 fi
 
 echo ":: DMG (arrastar para Aplicativos)"
