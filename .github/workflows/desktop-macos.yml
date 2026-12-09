@@ -92,6 +92,9 @@ jobs:
       - name: Publicar na release
         env:
           GH_TOKEN: ${{ github.token }}
+          # o job de publicacao nao faz checkout: sem GH_REPO o gh nao sabe
+          # qual repositorio usar ("fatal: not a git repository")
+          GH_REPO: ${{ github.repository }}
           TAG: ${{ inputs.release_tag }}
           SHA: ${{ github.sha }}
         run: |
