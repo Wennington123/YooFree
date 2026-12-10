@@ -1,6 +1,7 @@
 """Player de video via GStreamer (Linux).
 
 Pipeline: appsrc -> h265parse -> avdec_h265 -> videoconvert -> RGB -> appsink
+(h264parse/avdec_h264 quando o perfil RTSP padrao entrega H.264)
 Nada de DESCRIBE: o stream cru vem do nosso RtspClient.
 """
 
@@ -16,9 +17,9 @@ Gst.init(None)
 
 PIPELINE = (
     "appsrc name=src is-live=true block=true format=time do-timestamp=false "
-    "max-bytes=16777216 "
-    "caps=video/x-h265,stream-format=byte-stream,alignment=au ! "
-    "h265parse ! avdec_h265 ! videoconvert ! "
+    "max-bytes=2097152 "  # curto: a pressao chega logo na fila da DecodeWorker
+    "caps=video/x-{c},stream-format=byte-stream,alignment=au ! "
+    "{c}parse ! avdec_{c} ! videoconvert ! "
     "video/x-raw,format=RGB ! "
     "appsink name=sink sync=false max-buffers=3 drop=true emit-signals=true"
 )
@@ -38,10 +39,11 @@ class VideoPlayer(QObject):
         self._bus = None
         self._timer = None
 
-    def start(self):
+    def start(self, codec="hevc"):
         if self._pipeline is not None:
             return
-        self._pipeline = Gst.parse_launch(PIPELINE)
+        c = "h264" if codec == "h264" else "h265"
+        self._pipeline = Gst.parse_launch(PIPELINE.format(c=c))
         self._src = self._pipeline.get_by_name("src")
         self._sink = self._pipeline.get_by_name("sink")
         self._sink.connect("new-sample", self._on_sample)

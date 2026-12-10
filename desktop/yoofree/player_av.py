@@ -1,7 +1,7 @@
 """Player de video via PyAV (FFmpeg empacotado). Usado no Windows.
 
-Decodifica os access units HEVC direto (sem container), entao tambem nao
-precisa de DESCRIBE nem de GStreamer.
+Decodifica os access units HEVC (ou H.264, perfil RTSP padrao) direto, sem
+container, entao tambem nao precisa de DESCRIBE nem de GStreamer.
 """
 
 from PySide6.QtCore import QObject, Signal
@@ -17,7 +17,7 @@ class VideoPlayer(QObject):
         self._codec = None
         self._av = None
 
-    def start(self):
+    def start(self, codec="hevc"):
         if self._codec is not None:
             return
         try:
@@ -26,7 +26,7 @@ class VideoPlayer(QObject):
             self.error.emit(f"PyAV nao instalado: {e}")
             return
         self._av = av
-        self._codec = av.CodecContext.create("hevc", "r")
+        self._codec = av.CodecContext.create(codec, "r")
 
     def stop(self):
         self._codec = None

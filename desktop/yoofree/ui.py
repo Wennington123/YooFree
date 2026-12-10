@@ -1,29 +1,164 @@
-"""Interface do YooFree desktop (PySide6)."""
+"""Interface do YooFree desktop (PySide6): grade de cameras salvas."""
 
 import datetime as dt
+import math
 import sys
+import threading
 import time
+from dataclasses import replace
 from pathlib import Path
 
-from PySide6.QtCore import QObject, QPointF, Qt, QTimer, Signal
-from PySide6.QtGui import QIcon, QImage, QPainter
+from PySide6.QtCore import (
+    QRect,
+    QObject,
+    QPointF,
+    QRectF,
+    QSize,
+    QTimer,
+    Qt,
+    Signal,
+)
+from PySide6.QtGui import (
+    QColor,
+    QFont,
+    QIcon,
+    QKeySequence,
+    QPainter,
+    QPixmap,
+    QShortcut,
+)
 from PySide6.QtWidgets import (
     QApplication,
+    QCheckBox,
+    QComboBox,
+    QDialog,
+    QFormLayout,
+    QFrame,
+    QGridLayout,
     QHBoxLayout,
     QLabel,
+    QLayout,
     QLineEdit,
+    QListWidget,
+    QMenu,
+    QMessageBox,
     QPushButton,
+    QSizePolicy,
+    QSpinBox,
     QVBoxLayout,
     QWidget,
 )
 
+from . import vault
+from .cameras import Camera, CameraStore
 from .hevc import HevcDepacketizer
 from .muxer import Mp4Muxer
-from .player import create_player
-from .rtsp import RtspClient
+from .dvrip import ACCOUNT_LOCKED, DEFAULT_PORT as DVRIP_PORT, PROFILE_DVRIP
+from .dvrip_live import EXTRA, MAIN, DvripLiveClient
+from .discovery import local_prefix
+from .icons import icon
+from .ui_scan import ScanDialog
+from .ui_dvrip import DvripLink, PtzPanel, RecordsDialog
+from .player import DecodeWorker, create_player
+from .rtsp import (
+    AUTH_FAILED,
+    CONNECTING,
+    DEFAULT_PATHS,
+    FATAL,
+    LIVE,
+    NEED_PASSWORD,
+    NOT_FOUND,
+    PROFILE_RTSP,
+    PROFILE_YOOSEE,
+    RECONNECTING,
+    STOP_KINDS,
+    RtspClient,
+    extract_password,
+    fill_password,
+    substream_path,
+)
 
 MIN_ZOOM, MAX_ZOOM, ZOOM_STEP = 1.0, 5.0, 0.5
-MAX_DECODE_LAG = 0.5  # s; acima disso pula ate o proximo keyframe
+
+STYLE = """
+QWidget { background: #0E1116; color: #E7EAF0; font-size: 13px; }
+QFrame#bar { background: #161C24; border: 1px solid #232C38; border-radius: 10px; }
+QFrame#bar QWidget { background: transparent; }
+QFrame#bar QLineEdit, QFrame#bar QComboBox, QFrame#bar QSpinBox {
+    background: #0E1116; border: 1px solid #2A3543; border-radius: 6px;
+    padding: 0 10px; min-height: 32px;
+}
+QFrame#bar QLineEdit:focus, QFrame#bar QComboBox:focus, QFrame#bar QSpinBox:focus {
+    border-color: #7C6CF0;
+}
+QFrame#bar QLineEdit:disabled, QFrame#bar QComboBox:disabled { color: #6B7686; }
+QComboBox QAbstractItemView { background: #161C24; selection-background-color: #2A3543; }
+QFrame#bar QPushButton {
+    background: #232C38; border: 0; border-radius: 6px;
+    padding: 0 14px; min-height: 32px; font-weight: 600;
+}
+QFrame#bar QPushButton:hover { background: #2E3A49; }
+QFrame#bar QPushButton:pressed { background: #3A485A; }
+QFrame#bar QPushButton:disabled { background: #1B222C; color: #566072; }
+QFrame#bar QPushButton#primary { background: #7C6CF0; color: #FFFFFF; min-width: 64px; }
+QFrame#bar QPushButton#primary:hover { background: #8E80F5; }
+QFrame#bar QPushButton#danger { color: #FF8A8A; }
+QFrame#bar QPushButton#square { padding: 0; min-width: 32px; max-width: 32px; font-size: 16px; }
+QFrame#bar QCheckBox { spacing: 8px; }
+QLabel#muted, QLabel#status { color: #9BB0C4; }
+QLabel#title { font-size: 15px; font-weight: 700; }
+QFrame#bar QLineEdit[alert="true"] { border: 2px solid #F5A524; }
+QLabel#alert {
+    background: #3A2A0B; color: #FFD27A; border: 1px solid #F5A524;
+    border-radius: 8px; padding: 10px 12px; font-weight: 600;
+}
+QFrame#tile { background: #000000; border: 1px solid #1B222C; }
+QFrame#tile[selected="true"] { border: 2px solid #7C6CF0; }
+QFrame#bar QListWidget { border: 0; outline: 0; }
+QListWidget::item { padding: 8px 4px; border-radius: 6px; }
+QListWidget::item:hover { background: #1F2833; }
+QListWidget::item:selected { background: #2A3543; color: #FFFFFF; }
+QPushButton#slot { background: #0B0E12; color: #3A485A; border: 1px solid #161C24; font-size: 22px; }
+QPushButton#slot:hover { border-color: #7C6CF0; color: #E7EAF0; }
+QFrame#bar QPushButton:checked { background: #7C6CF0; color: #FFFFFF; }
+QPushButton#overlay {
+    background: rgba(14, 17, 22, 200); color: #E7EAF0; border: 0; border-radius: 4px;
+    padding: 3px 8px; font-size: 11px; font-weight: 600;
+}
+QPushButton#overlay:hover { background: #7C6CF0; color: #FFFFFF; }
+QSlider::groove:horizontal { height: 4px; background: #2A3543; border-radius: 2px; }
+QSlider::sub-page:horizontal { background: #7C6CF0; border-radius: 2px; }
+QSlider::handle:horizontal { width: 14px; height: 14px; margin: -5px 0; background: #E7EAF0; border-radius: 7px; }
+QFrame#bar QDateEdit {
+    background: #0E1116; border: 1px solid #2A3543; border-radius: 6px;
+    padding: 0 10px; min-height: 32px; min-width: 120px;
+}
+QSpinBox::up-button, QSpinBox::down-button, QDateEdit::drop-down { width: 18px; border: 0; background: transparent; }
+QFrame#bar QPushButton#link, QFrame#bar QPushButton#link:checked {
+    background: transparent; color: #9BB0C4; text-align: left; padding: 0;
+}
+QFrame#bar QPushButton#link:hover { color: #E7EAF0; background: transparent; }
+QToolTip, QFrame#bar QToolTip {
+    background-color: #2A3543; color: #FFFFFF; border: 1px solid #7C6CF0; padding: 5px 8px;
+}
+QMenu { background: #161C24; border: 1px solid #2A3543; }
+QMenu::item:selected { background: #2A3543; }
+"""
+
+# rotulo e cor do selo de estado em cada quadro
+BADGES = {
+    None: ("Parado", "#566072"),
+    CONNECTING: ("Conectando…", "#F5A524"),
+    LIVE: ("Ao vivo", "#3DD68C"),
+    RECONNECTING: ("Offline", "#F25F5C"),
+    NEED_PASSWORD: ("Senha necessária", "#F5A524"),
+    AUTH_FAILED: ("Senha incorreta", "#F5A524"),
+    NOT_FOUND: ("Caminho não encontrado", "#F25F5C"),
+    FATAL: ("Erro", "#F25F5C"),
+}
+AUTH_KINDS = (NEED_PASSWORD, AUTH_FAILED)
+SIDEBAR_OPEN, SIDEBAR_CLOSED = 230, 56
+LAYOUTS = (1, 4, 9, 16)
 
 
 def default_output_dir() -> Path:
@@ -36,91 +171,333 @@ def default_output_dir() -> Path:
     return base / "YooFree"
 
 
+def _dot_icon(color):
+    pix = QPixmap(12, 12)
+    pix.fill(Qt.transparent)
+    painter = QPainter(pix)
+    painter.setRenderHint(QPainter.Antialiasing, True)
+    painter.setPen(Qt.NoPen)
+    painter.setBrush(QColor(color))
+    painter.drawEllipse(1, 1, 10, 10)
+    painter.end()
+    return QIcon(pix)
+
+
+def _repolish(widget):
+    # o Qt so reaplica seletores de propriedade depois do repolish
+    widget.style().unpolish(widget)
+    widget.style().polish(widget)
+
+
 class VideoWidget(QWidget):
-    """Mostra o frame com fit + zoom + rotacao."""
+    """Mostra o frame com fit + zoom + rotacao, e o selo da camera por cima."""
+
+    clicked = Signal()
+    doubleClicked = Signal()
+    menuRequested = Signal(object)
+    snapshotRequested = Signal()
+    recordRequested = Signal()
+    expandRequested = Signal()
 
     def __init__(self):
         super().__init__()
         self._image = None
+        self.actions_bar = QWidget(self)
+        self.actions_bar.setStyleSheet("background: transparent;")
+        row = QHBoxLayout(self.actions_bar)
+        row.setContentsMargins(0, 0, 0, 0)
+        row.setSpacing(4)
+        buttons = []
+        for text, signal in (("Foto", self.snapshotRequested),
+                             ("Gravar", self.recordRequested),
+                             ("Ampliar", self.expandRequested)):
+            b = QPushButton(text)
+            b.setObjectName("overlay")
+            b.setFocusPolicy(Qt.NoFocus)
+            b.clicked.connect(lambda _=False, sig=signal: sig.emit())
+            row.addWidget(b)
+            buttons.append(b)
+        self.btn_shot, self.btn_record, self.btn_zoomview = buttons
+        self.actions_bar.hide()
         self.zoom = 1.0
         self.rotation = 0
-        self.setMinimumSize(480, 270)
-        self.setStyleSheet("background:#000;")
+        self.title = ""
+        self.badge = BADGES[None]
+        self.recording = False
+        self.setMinimumSize(160, 90)
+
+    @property
+    def image(self):
+        return self._image
 
     def set_image(self, img):
         self._image = img
         self.update()
 
+    def _place_actions(self):
+        self.actions_bar.adjustSize()
+        self.actions_bar.move(max(self.width() - self.actions_bar.width() - 8, 0), 8)
+
+    def enterEvent(self, event):  # noqa: N802
+        self.btn_shot.setEnabled(self._image is not None)
+        self.btn_record.setEnabled(self._image is not None or self.recording)
+        self.btn_record.setText("Parar" if self.recording else "Gravar")
+        self._place_actions()
+        self.actions_bar.show()
+        super().enterEvent(event)
+
+    def leaveEvent(self, event):  # noqa: N802
+        self.actions_bar.hide()
+        super().leaveEvent(event)
+
+    def resizeEvent(self, event):  # noqa: N802
+        self._place_actions()
+        super().resizeEvent(event)
+
     def clear(self):
         self._image = None
         self.update()
+
+    def mousePressEvent(self, event):  # noqa: N802
+        if event.button() == Qt.LeftButton:
+            self.clicked.emit()
+
+    def mouseDoubleClickEvent(self, event):  # noqa: N802
+        if event.button() == Qt.LeftButton:
+            self.doubleClicked.emit()
+
+    def contextMenuEvent(self, event):  # noqa: N802
+        self.clicked.emit()
+        self.menuRequested.emit(event.globalPos())
 
     def paintEvent(self, _event):  # noqa: N802
         painter = QPainter(self)
         painter.fillRect(self.rect(), Qt.black)
         if self._image is None:
-            return
-        iw, ih = self._image.width(), self._image.height()
-        rot = self.rotation % 360
-        rw, rh = (ih, iw) if rot in (90, 270) else (iw, ih)
-        w, h = max(self.width(), 1), max(self.height(), 1)
-        fit = min(w / rw, h / rh) * self.zoom
-        painter.setRenderHint(QPainter.SmoothPixmapTransform, True)
-        painter.translate(w / 2, h / 2)
-        painter.rotate(rot)
-        painter.scale(fit, fit)
-        painter.drawImage(QPointF(-iw / 2, -ih / 2), self._image)
+            painter.setPen(QColor("#566072"))
+            painter.drawText(self.rect(), Qt.AlignCenter, self.badge[0])
+        else:
+            painter.save()
+            iw, ih = self._image.width(), self._image.height()
+            rot = self.rotation % 360
+            rw, rh = (ih, iw) if rot in (90, 270) else (iw, ih)
+            w, h = max(self.width(), 1), max(self.height(), 1)
+            fit = min(w / rw, h / rh) * self.zoom
+            painter.setRenderHint(QPainter.SmoothPixmapTransform, True)
+            painter.translate(w / 2, h / 2)
+            painter.rotate(rot)
+            painter.scale(fit, fit)
+            painter.drawImage(QPointF(-iw / 2, -ih / 2), self._image)
+            painter.restore()
+        self._paint_overlay(painter)
+
+    def _paint_overlay(self, painter):
+        painter.setRenderHint(QPainter.Antialiasing, True)
+        font = QFont(self.font())
+        font.setPointSizeF(max(font.pointSizeF() - 1, 9))
+        font.setBold(True)
+        painter.setFont(font)
+        fm = painter.fontMetrics()
+
+        def pill(x, y, text, dot=None):
+            pad = 8
+            dot_w = 12 if dot else 0
+            r = QRectF(x, y, fm.horizontalAdvance(text) + 2 * pad + dot_w, fm.height() + 6)
+            painter.setPen(Qt.NoPen)
+            painter.setBrush(QColor(14, 17, 22, 190))
+            painter.drawRoundedRect(r, 6, 6)
+            if dot:
+                painter.setBrush(QColor(dot))
+                painter.drawEllipse(QPointF(r.x() + pad + 3, r.center().y()), 4, 4)
+            painter.setPen(QColor("#E7EAF0"))
+            painter.drawText(r.adjusted(pad + dot_w, 0, -pad, 0), Qt.AlignVCenter, text)
+            return r
+
+        if self.title:
+            pill(8, 8, self.title)
+        label, color = self.badge
+        pill(8, self.height() - fm.height() - 14, label, dot=color)
+        if self.recording:
+            text = "REC"
+            x = self.width() - fm.horizontalAdvance(text) - 36
+            pill(x, 8, text, dot="#F25F5C")
 
 
-class Controller(QObject):
-    """Ponte entre as threads do RTSP e a UI (sinais enfileirados)."""
+class CameraSession(QObject):
+    """Uma camera: cliente RTSP + decoder em thread propria + gravacao.
 
-    clientClosed = Signal(object)
-    stateChanged = Signal(str)
-    auReceived = Signal(list, int, float)
+    Threads: o RTSP entrega o AU na propria thread; ali ele vai para o muxer
+    (gravacao nao perde quadro se o decoder atrasar) e para a fila limitada do
+    DecodeWorker. So o quadro pronto (o mais recente) chega na UI.
+    """
 
-    def __init__(self):
-        super().__init__()
+    stateChanged = Signal(int, str, str)  # (geracao, kind, msg)
+    frameAvailable = Signal()
+    message = Signal(str)
+    _codecKnown = Signal(int, str)
+
+    def __init__(self, name, parent=None):
+        super().__init__(parent)
+        self.hidden = False     # fora da pagina atual: recebe e grava, nao decodifica
+        self._need_key = False
+        self.name = name
         self.player = create_player()
+        # DirectConnection: roda na thread do decoder; so guarda o ultimo quadro
+        self.player.frameReady.connect(self._on_decoded, Qt.DirectConnection)
+        self.player.error.connect(self.message)
+        self._codecKnown.connect(self._on_codec)
         self.client = None
+        self.worker = None
+        self.codec = None
+        self.path = None
+        self._gen = 0
+        self._old_clients = []
+        self._img_lock = threading.Lock()
+        self._latest = None
+        self._frame_pending = False
+        self._rec_lock = threading.Lock()
         self.muxer = None
         self.vps = self.sps = self.pps = None
-        self.recording = False
-        self.skip_to_key = False
 
-    def start(self, host, password=""):
+    # --------------------------------------------------------------- ciclo
+
+    def start(self, host, port, path, user, password, profile, allow_empty=False):
+        """profile dvrip: path e o stream ("Main"/"Extra1"); allow_empty so
+        quando o usuario marcou "Câmera sem senha"."""
+        self.stop()
+        self._gen += 1
+        gen = self._gen
+        self.path = path
         self.vps = self.sps = self.pps = None
-        self.skip_to_key = False
-        self.player.start()
-        self.client = RtspClient(
-            host,
-            on_access_unit=lambda nals, pts: self.auReceived.emit(nals, pts, time.monotonic()),
-            on_state=lambda msg: self.stateChanged.emit(msg),
-            password=password,
-            on_closed=lambda: self.clientClosed.emit(client),
+        self.worker = DecodeWorker(self.player, self.name)
+        callbacks = dict(
+            on_access_unit=lambda nals, pts, g=gen: self._on_au(g, nals, pts),
+            on_state=lambda kind, msg, g=gen: self._emit_state(g, kind, msg),
+            on_codec=lambda codec, g=gen: self._codecKnown.emit(g, codec),
         )
-        client = self.client
+        if profile == PROFILE_DVRIP:
+            self.client = DvripLiveClient(
+                host, port=port, stream=path or MAIN, password=password, user=user,
+                allow_empty=allow_empty, name=self.name, **callbacks,
+            )
+        else:
+            self.client = RtspClient(
+                host,
+                port=port,
+                path=path,
+                password=password,
+                user=user,
+                profile=profile,
+                name=self.name,
+                **callbacks,
+            )
         self.client.start()
 
     def stop(self):
+        """Para sem bloquear na rede; o decoder sai na hora (join curto)."""
+        self._gen += 1
         self.stop_recording()
-        if self.client:
+        if self.client is not None:
             self.client.stop()
-        self.player.stop()
-        self.client = None
+            self._old_clients.append(self.client)
+            self.client = None
+        self._old_clients = [c for c in self._old_clients if c.alive]
+        if self.worker is not None:
+            self.worker.stop()
+            self.worker = None
+        self.player.stop()  # depois do join do worker: nada mais faz push
+        self.codec = None
 
-    def stop_recording(self):
-        if self.muxer:
-            self.muxer.close()
-            self.muxer = None
-        self.recording = False
+    def join(self, deadline):
+        """Espera as threads RTSP sairem (no maximo ate o deadline)."""
+        for c in self._old_clients:
+            c.join(max(0.0, deadline - time.time()))
+        self._old_clients = [c for c in self._old_clients if c.alive]
+        return not self._old_clients
+
+    @property
+    def started(self):
+        return self.client is not None
+
+    @property
+    def active(self):
+        return self.client is not None and self.client.alive
+
+    def threads_alive(self):
+        alive = [c for c in self._old_clients if c.alive]
+        if self.client is not None and self.client.alive:
+            alive.append(self.client)
+        return len(alive) + (1 if self.worker is not None and self.worker.alive else 0)
 
     def ptz(self, cmd):
-        if self.client:
+        if self.client is not None:
             self.client.send_ptz(cmd)
 
-    def capture_csd(self, nals):
-        if self.vps and self.sps and self.pps:
+    # ------------------------------------------------------------ callbacks
+
+    def _emit_state(self, gen, kind, msg):
+        if gen == self._gen:
+            self.stateChanged.emit(gen, kind, msg)
+
+    def _on_codec(self, gen, codec):
+        # thread da UI: o start do player (GStreamer cria QTimer) fica aqui
+        if gen != self._gen or self.worker is None or codec == self.codec:
+            return
+        if self.codec is not None:
+            # codec mudou numa reconexao: decoder novo
+            self.worker.stop()
+            self.player.stop()
+            self.worker = DecodeWorker(self.player, self.name)
+        self.codec = codec
+        self.player.start(codec)
+        self.worker.set_ready()
+
+    def _on_au(self, gen, nals, pts):
+        # thread RTSP
+        client, worker = self.client, self.worker
+        if gen != self._gen or client is None or worker is None:
+            return
+        with self._rec_lock:
+            self._capture_csd(nals, client.codec)
+            if self.muxer is not None:
+                try:
+                    self.muxer.add_access_unit(nals, pts)
+                except OSError as e:
+                    self.muxer = None
+                    self.message.emit(f"Gravação interrompida: {e.strerror or e}")
+        keyframe = client.is_keyframe(nals)
+        if self.hidden:
+            self._need_key = True
+            return
+        if self._need_key:
+            if not keyframe:
+                return
+            self._need_key = False
+        worker.put(HevcDepacketizer.annexb(nals), pts, keyframe)
+
+    def _on_decoded(self, img):
+        # thread do decoder: guarda so o ultimo; um aviso pendente por vez
+        with self._img_lock:
+            self._latest = img
+            if self._frame_pending:
+                return
+            self._frame_pending = True
+        self.frameAvailable.emit()
+
+    def take_frame(self):
+        with self._img_lock:
+            img, self._latest = self._latest, None
+            self._frame_pending = False
+        return img
+
+    # ------------------------------------------------------------ gravacao
+
+    @property
+    def recording(self):
+        return self.muxer is not None
+
+    def _capture_csd(self, nals, codec):
+        if (self.vps and self.sps and self.pps) or codec != "hevc":
             return
         for n in nals:
             if len(n) < 2:
@@ -133,138 +510,1086 @@ class Controller(QObject):
             elif t == 34 and not self.pps:
                 self.pps = n
 
+    def stop_recording(self):
+        with self._rec_lock:
+            muxer, self.muxer = self.muxer, None
+        if muxer is not None:
+            muxer.close()
+            return muxer
+        return None
+
     def toggle_recording(self, out_dir: Path):
-        if self.recording:
-            self.muxer.close()
-            name = Path(self.muxer.path).name
-            count = self.muxer.sample_count
-            self.muxer = None
-            self.recording = False
-            return f"Gravacao salva: {name} ({count} quadros)"
-        if not (self.vps and self.sps and self.pps):
-            return "Aguarde o video iniciar para gravar"
-        out_dir.mkdir(parents=True, exist_ok=True)
-        name = "YooFree_" + dt.datetime.now().strftime("%Y%m%d_%H%M%S") + ".mp4"
-        self.muxer = Mp4Muxer(out_dir / name, self.vps, self.sps, self.pps)
-        self.recording = True
+        done = self.stop_recording()
+        if done is not None:
+            return f"Gravação salva: {Path(done.path).name} ({done.sample_count} quadros)"
+        if self.client is None:
+            return "Conecte a câmera para gravar"
+        if self.client.codec == "h264":
+            return "Gravação de H.264 ainda não suportada (so H.265)"
+        with self._rec_lock:
+            if not (self.vps and self.sps and self.pps):
+                return "Aguarde o vídeo iniciar para gravar"
+            out_dir.mkdir(parents=True, exist_ok=True)
+            name = "YooFree_" + dt.datetime.now().strftime("%Y%m%d_%H%M%S") + ".mp4"
+            self.muxer = Mp4Muxer(out_dir / name, self.vps, self.sps, self.pps)
         return f"Gravando: {name}"
 
 
+class CameraTile(QFrame):
+    """Quadro da grade: video + estado de uma camera."""
+
+    def __init__(self, cam, password="", adhoc=False):
+        super().__init__()
+        self.setObjectName("tile")
+        self.cam = cam
+        self.password = password  # so em memoria
+        self.adhoc = adhoc        # aberta via --host, ainda nao salva
+        self.kind = None
+        self.msg = "Parado"
+        self.rejected = None      # senha recusada nesta sessao (nao repetir)
+        self.sub_failed = False   # substream deu 404: fica no principal
+        self.raw_path = None      # caminho em uso (com {senha}, sem a senha)
+        self.video = VideoWidget()
+        self.session = CameraSession(cam.label, self)
+        self.session.frameAvailable.connect(self._on_frame)
+        layout = QVBoxLayout(self)
+        layout.setContentsMargins(1, 1, 1, 1)
+        layout.addWidget(self.video)
+        self.refresh()
+
+    def set_selected(self, on):
+        self.setProperty("selected", on)
+        _repolish(self)
+
+    def set_state(self, kind, msg):
+        self.kind, self.msg = kind, msg
+        self.refresh()
+
+    def refresh(self):
+        self.video.title = self.cam.label
+        self.video.badge = BADGES.get(self.kind, BADGES[None])
+        self.video.recording = self.session.recording
+        self.video.update()
+
+    def _on_frame(self):
+        img = self.session.take_frame()
+        if img is not None:
+            self.video.set_image(img)
+
+
+class CameraDialog(QDialog):
+    """Adicionar/editar camera. A senha vai para o cofre, nunca para o arquivo."""
+
+    DELETE = 2
+
+    def __init__(self, parent, cam=None, has_password=False, alert=None, rejected=None,
+                 prefill=None):
+        super().__init__(parent)
+        self.editing = cam is not None
+        # cadastro novo: Yoosee na 554 (padroes de Camera); a busca preenche o tipo
+        self.cam = cam or prefill or Camera()
+        self.rejected = rejected
+        self._has_password = has_password
+        self.setWindowTitle("Editar câmera" if self.editing else "Adicionar câmera")
+        self.setStyleSheet(STYLE)
+        self.setMinimumWidth(520)
+        self.new_password = None
+        self.remember = False
+
+        box = QFrame()
+        box.setObjectName("bar")
+        form = QFormLayout(box)
+        form.setContentsMargins(14, 14, 14, 14)
+        form.setSpacing(10)
+        self.name = QLineEdit(self.cam.name)
+        self.name.setPlaceholderText("opcional, ex.: Sala")
+        self.host = QLineEdit(self.cam.host or local_prefix())
+        self.host.setPlaceholderText("IP da câmera (ex.: 192.168.1.2)")
+        self.port = QSpinBox()
+        self.port.setRange(1, 65535)
+        self.port.setValue(self.cam.port or 554)
+        # XMEye/iCSee = DVRIP (34567, como o app); RTSP padrao (554);
+        # Yoosee/GW = fluxo proprio (sem DESCRIBE)
+        self.profile = QComboBox()
+        self.profile.addItem("Yoosee", PROFILE_YOOSEE)
+        self.profile.addItem("XMEye / iCSee", PROFILE_DVRIP)
+        self.profile.addItem("RTSP", PROFILE_RTSP)
+        self.profile.setCurrentIndex(max(self.profile.findData(self.cam.profile), 0))
+        # caminho RTSP nao aparece na tela: sai do tipo de camera (um caminho
+        # proprio ja salvo e preservado)
+        self.path = QLineEdit(self.cam.path or DEFAULT_PATHS[PROFILE_RTSP], self)
+        self.path.hide()
+        self.user = QLineEdit(self.cam.user or "admin")
+        self.password = QLineEdit()
+        self.password.setEchoMode(QLineEdit.Password)
+        self.password.textEdited.connect(lambda _: self._mark_password(False))
+        self.eye = self.password.addAction(icon("eye", "#9BB0C4"), QLineEdit.TrailingPosition)
+        self.eye.setToolTip("Mostrar senha")
+        self.eye.triggered.connect(self._toggle_password)
+        self.remember_box = QCheckBox("Lembrar a senha no cofre do sistema")
+        self.vault_note = QLabel()
+        self.vault_note.setObjectName("muted")
+        self.vault_note.setWordWrap(True)
+        if vault.available():
+            self.remember_box.setChecked(True)
+        else:
+            self.remember_box.setEnabled(False)
+            self.vault_note.setText(
+                "Cofre do sistema indisponível: a senha vale so ate fechar o app."
+            )
+        self.vault_note.setVisible(bool(self.vault_note.text()))
+        self.substream = QCheckBox("Qualidade reduzida na grade (mais leve)")
+        self.substream.setChecked(self.cam.substream)
+        # so o usuario marca: o app nunca tenta senha vazia sozinho
+        self.no_password = QCheckBox("Câmera sem senha (admin vazio de fábrica)")
+        self.no_password.setChecked(self.cam.no_password)
+        self.no_password.toggled.connect(lambda _: self._on_profile())
+
+        form.addRow("Nome", self.name)
+        form.addRow("IP", self.host)
+        form.addRow("Porta", self.port)
+        form.addRow("Usuário", self.user)
+        form.addRow("Senha", self.password)
+        form.addRow("", self.no_password)
+        form.addRow("Tipo de câmera", self.profile)
+        form.addRow("", self.remember_box)
+        form.addRow("", self.vault_note)
+        form.addRow("", self.substream)
+
+        self.alert = QLabel()
+        self.alert.setObjectName("alert")
+        self.alert.setWordWrap(True)
+        self.alert.hide()
+
+        buttons = QFrame()
+        buttons.setObjectName("bar")
+        row = QHBoxLayout(buttons)
+        if self.editing:
+            delete = QPushButton("Excluir")
+            delete.setObjectName("danger")
+            delete.clicked.connect(self._delete)
+            row.addWidget(delete)
+        row.addStretch(1)
+        cancel = QPushButton("Cancelar")
+        cancel.setAutoDefault(False)
+        cancel.clicked.connect(self.reject)
+        save = QPushButton("Salvar")
+        save.setObjectName("primary")
+        save.setDefault(True)
+        save.clicked.connect(self._save)
+        row.addWidget(cancel)
+        row.addWidget(save)
+
+        box.setMinimumWidth(496)
+        layout = QVBoxLayout(self)
+        # a janela acompanha o conteudo ao abrir/fechar as opcoes avancadas
+        layout.setSizeConstraint(QLayout.SetFixedSize)
+        layout.setContentsMargins(12, 12, 12, 12)
+        layout.setSpacing(10)
+        layout.addWidget(self.alert)
+        layout.addWidget(box)
+        layout.addWidget(buttons)
+
+        self.profile.currentIndexChanged.connect(self._on_type_chosen)
+        self._on_profile()
+        if self.editing:
+            self.password.setFocus()
+        elif prefill is not None:
+            self.password.setFocus()  # IP e tipo ja vieram da busca
+        else:
+            self.host.setFocus()
+            # o Qt seleciona tudo ao mostrar: digitar apagaria o prefixo da rede
+            QTimer.singleShot(0, lambda: self.host.end(False))
+        if alert:
+            self._show_alert(alert)
+            self._mark_password(True)
+            self.password.setFocus()
+
+    def _toggle_password(self):
+        show = self.password.echoMode() == QLineEdit.Password
+        self.password.setEchoMode(QLineEdit.Normal if show else QLineEdit.Password)
+        self.eye.setIcon(icon("eye_off" if show else "eye", "#9BB0C4"))
+        self.eye.setToolTip("Ocultar senha" if show else "Mostrar senha")
+
+    def _profile(self):
+        return self.profile.currentData()
+
+    def _on_type_chosen(self):
+        self.port.setValue(DVRIP_PORT if self._profile() == PROFILE_DVRIP else 554)
+        self._on_profile()
+
+    def _no_password(self):
+        return self._profile() == PROFILE_DVRIP and self.no_password.isChecked()
+
+    def _on_profile(self):
+        profile = self._profile()
+        dvrip = profile == PROFILE_DVRIP
+        xm = dvrip or (profile == PROFILE_RTSP
+                       and substream_path(self.path.text().strip()) is not None)
+        self.substream.setVisible(xm)
+        self.no_password.setVisible(dvrip)
+        empty = self._no_password()
+        self.password.setEnabled(not empty)
+        self.remember_box.setVisible(not empty)
+        if empty:
+            self.password.clear()
+            self.password.setPlaceholderText("sem senha")
+        elif self._has_password and not self.cam.no_password:
+            self.password.setPlaceholderText("salva — deixe vazio para manter")
+        else:
+            self.password.setPlaceholderText(
+                "senha (opcional)" if profile == PROFILE_YOOSEE else "senha (obrigatória)"
+            )
+
+    def _show_alert(self, text):
+        self.alert.setText("🔒 " + text)
+        self.alert.show()
+
+    def _mark_password(self, on):
+        self.password.setProperty("alert", on)
+        _repolish(self.password)
+
+    def _delete(self):
+        ok = QMessageBox.question(
+            self, "Excluir câmera",
+            f"Excluir \"{self.cam.label}\"? A senha salva no cofre também será apagada.",
+        )
+        if ok == QMessageBox.Yes:
+            self.done(self.DELETE)
+
+    def _save(self):
+        host = self.host.text().strip()
+        if not host or host.endswith(".") or any(c.isspace() for c in host):
+            self._show_alert("Informe o IP completo da câmera.")
+            self.host.setFocus()
+            return
+        profile = self._profile()
+        if self.port.value() == DVRIP_PORT and profile != PROFILE_DVRIP:
+            self._show_alert(
+                "34567 é a porta do iCSee/VMS: escolha o tipo “XMEye / iCSee”, "
+                "ou use 554 para RTSP."
+            )
+            return
+        no_pw = self._no_password()
+        pw = "" if no_pw else self.password.text()
+        path = ""
+        if profile == PROFILE_RTSP:
+            path, found = extract_password(self.path.text().strip())
+            if not path.isascii() or any(c.isspace() for c in path):
+                self._show_alert("O caminho RTSP tem caracteres inválidos.")
+                return
+            if found is not None:
+                if pw and pw != found:
+                    self._show_alert(
+                        "A senha no caminho difere do campo Senha. Deixe so uma."
+                    )
+                    return
+                pw = found  # vai para o cofre; o caminho fica com {senha}
+        stored_path = path if path != DEFAULT_PATHS[PROFILE_RTSP] else ""
+        user = self.user.text().strip() or "admin"
+        # outro endereco, usuario ou caminho e uma tentativa diferente
+        target_changed = (
+            host != self.cam.host
+            or self.port.value() != self.cam.port
+            or user != self.cam.user
+            or profile != self.cam.profile
+            or stored_path != self.cam.path
+            or no_pw != self.cam.no_password  # outra credencial
+        )
+        # rejected "" = o login sem senha foi o recusado
+        if (pw or no_pw) and pw == self.rejected and not target_changed:
+            self._show_alert(
+                ("A câmera recusou o login sem senha. " if no_pw else
+                 "Essa e a senha que a câmera acabou de recusar. ")
+                + "Repetir pode bloquear a conta: confira antes."
+            )
+            self._mark_password(True)
+            return
+        creds_changed = bool(pw) or target_changed
+        if self.cam.auth_failed and not creds_changed:
+            self._show_alert("A câmera recusou a senha salva: digite a senha de novo.")
+            self._mark_password(True)
+            return
+        self.result_cam = replace(
+            self.cam,
+            name=self.name.text().strip(),
+            host=host,
+            port=self.port.value(),
+            profile=profile,
+            path=stored_path,
+            user=user,
+            substream=self.substream.isChecked(),
+            auth_failed=self.cam.auth_failed and not creds_changed,
+            dvrip_failed=self.cam.dvrip_failed and not creds_changed,
+            no_password=no_pw,
+        )
+        # sem senha: limpa a da memoria e nao guarda nada no cofre
+        self.new_password = "" if no_pw else (pw or None)
+        self.remember = (not no_pw and self.remember_box.isEnabled()
+                         and self.remember_box.isChecked())
+        self.accept()
+
+
 class MainWindow(QWidget):
-    def __init__(self, host=None, password=""):
+    def __init__(self, host=None, password="", profile=PROFILE_YOOSEE, path=None,
+                 port=554, store=None):
         super().__init__()
         self.setWindowTitle("YooFree")
-        self.resize(960, 720)
-        self.setStyleSheet(
-            "QWidget{background:#0E1116;color:#E7EAF0;font-size:13px;}"
-            "QLineEdit{background:#161C24;border:1px solid #2A3543;border-radius:6px;padding:6px;}"
-            "QPushButton{background:#7C6CF0;color:#0B0F14;border:0;border-radius:6px;padding:8px 12px;font-weight:600;}"
-            "QPushButton:disabled{background:#2A3543;color:#6B7686;}"
-            "QPushButton#ptz{background:#232C38;color:#E7EAF0;}"
-            "QLabel#status{color:#9BB0C4;}"
-        )
-        self.controller = Controller()
-        self.controller.stateChanged.connect(self._on_state)
-        self.controller.clientClosed.connect(self._on_client_closed)
-        self.controller.auReceived.connect(self._on_au)
-        self.controller.player.frameReady.connect(self._on_frame)
-        self.controller.player.error.connect(self._on_state)
+        # no macOS a dica so aparece com a janela em foco, sem isto
+        self.setAttribute(Qt.WA_AlwaysShowToolTips, True)
+        self.resize(1100, 760)
+        self.setStyleSheet(STYLE)
         self.out_dir = default_output_dir()
+        self.store = store or CameraStore()
+        self.store.load()
+        self.tiles = []
+        self.slots = []
+        self.links = {}
+        self._old_links = []
+        self.layout_n = 4
+        self.page = 0
+        self.selected = None
+        self.expanded = None
 
-        self.video = VideoWidget()
-        self.status = QLabel("Parado")
-        self.status.setObjectName("status")
-        self.ip = QLineEdit("")
-        self.ip.setPlaceholderText("IP da camera (ex.: 192.168.1.2)")
-        self.password = QLineEdit(password)
-        self.password.setEchoMode(QLineEdit.Password)
-        self.password.setPlaceholderText("senha (opcional)")
-        self.password.setMaximumWidth(160)
+        self.sidebar = QFrame()
+        self.sidebar.setObjectName("bar")
+        side = QVBoxLayout(self.sidebar)
+        side.setContentsMargins(8, 8, 8, 8)
+        side_top = QHBoxLayout()
+        self.side_title = QLabel("Câmeras")
+        self.side_title.setObjectName("title")
+        self.btn_side = QPushButton()
+        self.btn_side.setObjectName("square")
+        self.btn_side.clicked.connect(self._toggle_sidebar)
+        side_top.addWidget(self.side_title, 1)
+        side_top.addWidget(self.btn_side)
+        self.cam_list = QListWidget()
+        self.cam_list.setIconSize(QSize(12, 12))
+        self.cam_list.setHorizontalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
+        self.cam_list.setContextMenuPolicy(Qt.CustomContextMenu)
+        self.cam_list.itemClicked.connect(self._list_clicked)
+        self.cam_list.itemDoubleClicked.connect(
+            lambda item: self._toggle_expand(self.tiles[self.cam_list.row(item)])
+        )
+        self.cam_list.customContextMenuRequested.connect(self._list_menu)
+        side.addLayout(side_top)
+        side.addWidget(self.cam_list, 1)
+        self.sidebar_open = True
 
-        self.btn_conn = QPushButton("Conectar")
-        self.btn_conn.clicked.connect(self._toggle_conn)
-        self.btn_rec = QPushButton("Gravar")
-        self.btn_rec.setEnabled(False)
-        self.btn_rec.clicked.connect(self._toggle_rec)
-        self.btn_rotate = QPushButton("Girar")
-        self.btn_rotate.clicked.connect(self._rotate)
-        self.btn_zoom_out = QPushButton("−")
-        self.btn_zoom_in = QPushButton("+")
+        self.btn_back = self._tool("back", "Voltar à grade (Esc)", lambda: self._expand(None))
+        self.layout_buttons = {}
+        for n in LAYOUTS:
+            b = QPushButton(str(n))
+            b.setObjectName("square")
+            b.setCheckable(True)
+            b.setToolTip(f"Mostrar {n} por vez")
+            b.clicked.connect(lambda _=False, v=n: self._set_layout(v))
+            self.layout_buttons[n] = b
+        self.btn_full = self._tool("full", "Tela cheia (F)", self._toggle_fullscreen)
+        self.btn_add = self._tool("add", "Adicionar câmera", self._add_camera)
+        self.btn_add.setObjectName("primary")
+        self.btn_scan = self._tool("scan", "Procurar câmeras na rede", self._scan_network)
+
+        self.alert = QLabel()
+        self.alert.setObjectName("alert")
+        self.alert.setWordWrap(True)
+        self.alert.setTextFormat(Qt.RichText)
+        self.alert.linkActivated.connect(lambda _: self._edit_selected())
+        self.alert.hide()
+
+        self.grid_host = QWidget()
+        self.grid = QGridLayout(self.grid_host)
+        self.grid.setContentsMargins(0, 0, 0, 0)
+        self.grid.setSpacing(2)
+        self.empty = QLabel("Nenhuma câmera ainda. Clique em “Adicionar câmera”.")
+        self.empty.setObjectName("muted")
+        self.empty.setAlignment(Qt.AlignCenter)
+
+        # barra de ferramentas: age na camera selecionada
+        self.btn_conn = self._tool("connect", "Conectar", self._toggle_conn)
+        self.btn_edit = self._tool("edit", "Editar câmera", self._edit_selected)
+        self.btn_rec = self._tool("record", "Gravar", self._toggle_rec)
+        self.btn_rotate = self._tool("rotate", "Girar", self._rotate)
+        self.btn_zoom_out = self._tool("zoom_out", "Diminuir zoom")
+        self.btn_zoom_in = self._tool("zoom_in", "Aumentar zoom")
         # Toque rapido = zoom digital da tela (como antes); segurar = zoom da
         # CAMERA (ZOOM_OUT/ZOOM_IN repetidos, ZOOM_STOP ao soltar) — issue #29.
         for btn, zoom_in in ((self.btn_zoom_in, True), (self.btn_zoom_out, False)):
             btn.pressed.connect(lambda z=zoom_in: self._zoom_press(z))
             btn.released.connect(lambda z=zoom_in: self._zoom_release(z))
         self.zoom_label = QLabel("1.0x")
+        self.zoom_label.setObjectName("muted")
+        self.zoom_label.setMinimumWidth(32)
+        self.zoom_label.setAlignment(Qt.AlignCenter)
 
-        top = QHBoxLayout()
-        top.addWidget(QLabel("IP:"))
-        top.addWidget(self.ip, 1)
-        top.addWidget(self.password)
-        top.addWidget(self.btn_conn)
-        top.addWidget(self.btn_rec)
-        top.addWidget(self.btn_rotate)
-        top.addWidget(self.btn_zoom_out)
-        top.addWidget(self.zoom_label)
-        top.addWidget(self.btn_zoom_in)
-
-        ptz = QHBoxLayout()
+        self.ptz_box = QWidget()
+        ptz = QHBoxLayout(self.ptz_box)
+        ptz.setContentsMargins(0, 0, 0, 0)
         self.ptz_buttons = {}
-        for label, cmd in (("^", "UP"), ("v", "DOWN"), ("<", "LEFT"), (">", "RIGHT")):
+        for label, cmd, tip in (("←", "LEFT", "Mover para a esquerda"), ("↑", "UP", "Mover para cima"),
+                                ("↓", "DOWN", "Mover para baixo"), ("→", "RIGHT", "Mover para a direita")):
             b = QPushButton(label)
-            b.setObjectName("ptz")
-            b.setFixedWidth(48)
-            b.setEnabled(False)
+            b.setObjectName("square")
+            b.setToolTip(tip)
             # Ciclo de pressionar/soltar (issue #29): o comando sai no pressed
             # e repete no autoRepeat enquanto o botao fica segurado; o
             # released manda o STOP. Antes so saia no clicked (ACTION_UP).
             b.setAutoRepeat(True)
             b.setAutoRepeatDelay(400)
             b.setAutoRepeatInterval(400)
-            b.pressed.connect(lambda c=cmd: self.controller.ptz(c))
+            b.pressed.connect(lambda c=cmd: self._ptz(c))
             b.clicked.connect(lambda _=False, c=cmd: self._ptz_repeat(c))
-            b.released.connect(lambda: self.controller.ptz("STOP"))
+            b.released.connect(lambda: self._ptz("STOP"))
             self.ptz_buttons[cmd] = b
             ptz.addWidget(b)
-        ptz.addStretch(1)
 
-        layout = QVBoxLayout(self)
-        layout.addLayout(top)
-        layout.addWidget(self.video, 1)
-        layout.addLayout(ptz)
+        tools_bar = QFrame()
+        tools_bar.setObjectName("bar")
+        tools = QHBoxLayout(tools_bar)
+        tools.addWidget(self.btn_back)
+        tools.addWidget(self.btn_conn)
+        tools.addWidget(self.btn_edit)
+        tools.addWidget(self.ptz_box)
+        self.btn_ptz = self._tool("ptz", "Controle PTZ")
+        self.btn_ptz.setCheckable(True)
+        self.btn_ptz.toggled.connect(lambda _: self._refresh_ptz())
+        self.btn_sd = self._tool("sd", "Gravações do cartão SD", self._open_records)
+        tools.addWidget(self.btn_ptz)
+        tools.addWidget(self.btn_sd)
+        tools.addStretch(1)
+        self.pager = QWidget()
+        pages = QHBoxLayout(self.pager)
+        pages.setContentsMargins(0, 0, 0, 0)
+        prev_page, next_page = QPushButton("‹"), QPushButton("›")
+        for b, step in ((prev_page, -1), (next_page, 1)):
+            b.setObjectName("square")
+            b.setToolTip("Página anterior" if step < 0 else "Próxima página")
+            b.clicked.connect(lambda _=False, d=step: self._turn_page(d))
+        self.page_label = QLabel()
+        self.page_label.setObjectName("muted")
+        pages.addWidget(prev_page)
+        pages.addWidget(self.page_label)
+        pages.addWidget(next_page)
+        tools.addWidget(self.pager)
+        tools.addStretch(1)
+        tools.addWidget(self.btn_rec)
+        tools.addWidget(self.btn_rotate)
+        tools.addWidget(self.btn_zoom_out)
+        tools.addWidget(self.zoom_label)
+        tools.addWidget(self.btn_zoom_in)
+        tools.addSpacing(16)
+        for b in self.layout_buttons.values():
+            tools.addWidget(b)
+        tools.addWidget(self.btn_full)
+        tools.addSpacing(8)
+        tools.addWidget(self.btn_scan)
+        tools.addWidget(self.btn_add)
+
+        self.status = QLabel("Parado")
+        self.status.setObjectName("status")
+
+        root = QHBoxLayout(self)
+        root.setContentsMargins(8, 8, 8, 6)
+        root.setSpacing(8)
+        root.addWidget(self.sidebar)
+        layout = QVBoxLayout()
+        root.addLayout(layout, 1)
+        layout.setSpacing(6)
+        layout.addWidget(self.alert)
+        self.ptz_panel = PtzPanel()
+        self.ptz_panel.hide()
+        video_row = QHBoxLayout()
+        video_row.addWidget(self.grid_host, 1)
+        video_row.addWidget(self.empty, 1)
+        video_row.addWidget(self.ptz_panel)
+        layout.addLayout(video_row, 1)
+        layout.addWidget(tools_bar)
         layout.addWidget(self.status)
+        self.tools_bar = tools_bar
+        self.root_layout = root
 
+        self._apply_sidebar()
+        QShortcut(QKeySequence("Ctrl+B"), self, activated=self._toggle_sidebar)
+        QShortcut(QKeySequence(Qt.Key_Escape), self, activated=self._escape)
+        QShortcut(QKeySequence("F"), self, activated=self._toggle_fullscreen)
+        # botoes seguem o estado das threads (que param sozinhas em erro fatal)
+        self._watch = QTimer(self)
+        self._watch.timeout.connect(self._refresh_tools)
+        self._watch.start(500)
+
+        if self.store.load_error:
+            self.status.setText(self.store.load_error + ": lista nova será criada")
+        for cam in self.store.cameras:
+            self._add_tile(cam, vault.get(cam.id) or "")
         if host:
-            self.ip.setText(host)
-            self._toggle_conn()
+            # --host: camera avulsa (nao salva), ja selecionada e ampliada
+            cam = Camera(name=host, host=host, port=port, profile=profile, path=path or "")
+            tile = self._add_tile(cam, password or "", adhoc=True)
+            self.expanded = tile
+            self._select(tile)
+        self._relayout()
+        for tile in self.tiles:
+            self._connect(tile)
+        if self.selected is None and self.tiles:
+            self._select(self.tiles[0])
+        self._refresh_tools()
+
+    # ----------------------------------------------------------------- barra
+
+    def _tool(self, name, tip, slot=None):
+        button = QPushButton()
+        button.setObjectName("square")
+        button.setIcon(icon(name))
+        button.setIconSize(QSize(18, 18))
+        button.setToolTip(tip)
+        button.setAccessibleName(tip)
+        if slot is not None:
+            button.clicked.connect(lambda _=False: slot())
+        return button
+
+    def _set_tool(self, button, name, tip, color="#E7EAF0"):
+        if button.toolTip() == tip:
+            return
+        button.setIcon(icon(name, color))
+        button.setToolTip(tip)
+        button.setAccessibleName(tip)
+
+    # ----------------------------------------------------------------- dvrip
+
+    def _link_for(self, tile):
+        link = self.links.get(tile)
+        if link is None:
+            password, allow_empty = self._credential(tile)
+            # tipo dvrip: a porta da camera; perfil rtsp: a 34567 padrao
+            port = tile.cam.port if tile.cam.profile == PROFILE_DVRIP else None
+            link = self.links[tile] = DvripLink(
+                tile.cam.host, tile.cam.user, password, tile.cam.label,
+                port=port, allow_empty=allow_empty)
+            link.authFailed.connect(lambda kind, t=tile: self._on_dvrip_refused(t, kind))
+            if tile.cam.dvrip_failed:
+                link.blocked = ("A câmera recusou o login DVRIP antes. "
+                                "Edite a câmera e informe a senha de novo.")
+        return link
+
+    def _on_dvrip_refused(self, tile, kind):
+        tile.cam.dvrip_failed = True
+        if kind == ACCOUNT_LOCKED or tile.cam.profile == PROFILE_DVRIP:
+            # conta travada, ou no tipo dvrip a mesma credencial do video:
+            # o video tambem precisa parar de tentar
+            tile.cam.auth_failed = True
+            tile.rejected = self._credential(tile)[0]
+            tile.session.stop()
+            tile.set_state(AUTH_FAILED, "A câmera bloqueou a conta; aguarde antes de tentar")
+            self._after_state(tile)
+        self._persist(tile)
+
+    def _drop_link(self, tile):
+        link = self.links.pop(tile, None)
+        if link is not None:
+            if self.ptz_panel.link is link:
+                self.ptz_panel.set_link(None)
+            link.close()
+            self._old_links.append(link)
+
+    def _refresh_ptz(self):
+        tile = self.selected
+        xm = tile is not None and tile.cam.profile in (PROFILE_RTSP, PROFILE_DVRIP)
+        show = self.btn_ptz.isChecked() and xm and not self.isFullScreen()
+        self.ptz_panel.setVisible(show)
+        if show:
+            self.ptz_panel.set_link(self._link_for(tile) if tile.kind == LIVE else None)
+
+    def _open_records(self):
+        tile = self.selected
+        if tile is None or tile.kind != LIVE:
+            return
+        RecordsDialog(self, self._link_for(tile), tile.cam.label, self.out_dir).exec()
+
+    # --------------------------------------------------------------- lateral
+
+    def _toggle_sidebar(self):
+        self.sidebar_open = not self.sidebar_open
+        self._apply_sidebar()
+
+    def _apply_sidebar(self):
+        is_open = self.sidebar_open
+        self.sidebar.setFixedWidth(SIDEBAR_OPEN if is_open else SIDEBAR_CLOSED)
+        self.side_title.setVisible(is_open)
+        self.btn_side.setText("«" if is_open else "»")
+        self.btn_side.setToolTip(("Recolher" if is_open else "Expandir") + " lista (Ctrl+B)")
+        self._refresh_sidebar()
+
+    def _refresh_sidebar(self):
+        while self.cam_list.count() < len(self.tiles):
+            self.cam_list.addItem("")
+        while self.cam_list.count() > len(self.tiles):
+            self.cam_list.takeItem(self.cam_list.count() - 1)
+        for i, tile in enumerate(self.tiles):
+            item = self.cam_list.item(i)
+            state, color = BADGES.get(tile.kind, BADGES[None])
+            item.setIcon(_dot_icon(color))
+            item.setText(f"{tile.cam.label}\n{state}" if self.sidebar_open else "")
+            item.setToolTip(f"{tile.cam.label} — {state}")
+            item.setSelected(tile is self.selected)
+
+    def _list_clicked(self, item):
+        tile = self.tiles[self.cam_list.row(item)]
+        self._select(tile)
+        if self.expanded is not None:
+            self._expand(tile)
+        elif tile not in self._visible_tiles():
+            self.page = self.tiles.index(tile) // self.layout_n
+            self._relayout()
+
+    def _list_menu(self, pos):
+        item = self.cam_list.itemAt(pos)
+        if item is None:
+            return
+        tile = self.tiles[self.cam_list.row(item)]
+        self._select(tile)
+        self._tile_menu(tile, self.cam_list.mapToGlobal(pos))
+
+    # ----------------------------------------------------------------- grade
+
+    def _add_tile(self, cam, password="", adhoc=False):
+        tile = CameraTile(cam, password, adhoc)
+        tile.session.stateChanged.connect(lambda g, k, m, t=tile: self._on_state(t, g, k, m))
+        tile.session.message.connect(lambda m, t=tile: self._on_message(t, m))
+        tile.video.clicked.connect(lambda t=tile: self._select(t))
+        tile.video.doubleClicked.connect(lambda t=tile: self._toggle_expand(t))
+        tile.video.menuRequested.connect(lambda pos, t=tile: self._tile_menu(t, pos))
+        tile.video.snapshotRequested.connect(lambda t=tile: self._snapshot(t))
+        tile.video.recordRequested.connect(lambda t=tile: (self._select(t), self._toggle_rec()))
+        tile.video.expandRequested.connect(lambda t=tile: self._toggle_expand(t))
+        self.tiles.append(tile)
+        return tile
+
+    def _visible_tiles(self):
+        if self.expanded:
+            return [self.expanded]
+        start = self.page * self.layout_n
+        return self.tiles[start:start + self.layout_n]
+
+    def _page_count(self):
+        return max(1, math.ceil(len(self.tiles) / self.layout_n))
+
+    def _set_layout(self, n):
+        self.layout_n = n
+        self.expanded = None
+        index = self.tiles.index(self.selected) if self.selected in self.tiles else 0
+        self.page = index // n
+        self._relayout()
+
+    def _turn_page(self, step):
+        self.page = (self.page + step) % self._page_count()
+        self._relayout()
+        visible = self._visible_tiles()
+        if visible:
+            self._select(visible[0])
+
+    def _escape(self):
+        if self.isFullScreen():
+            self._toggle_fullscreen()
+        else:
+            self._expand(None)
+
+    def _toggle_fullscreen(self):
+        full = not self.isFullScreen()
+        for w in (self.sidebar, self.tools_bar, self.status):
+            w.setVisible(not full)
+        margin = (0, 0, 0, 0) if full else (8, 8, 8, 6)
+        self.root_layout.setContentsMargins(*margin)
+        if full:
+            self.ptz_panel.hide()
+            self.showFullScreen()
+        else:
+            self.showNormal()
+            self._refresh_ptz()
+
+    def _snapshot(self, tile):
+        img = tile.video.image
+        if img is None:
+            return
+        name = "YooFree_" + dt.datetime.now().strftime("%Y%m%d_%H%M%S_%f")[:-3] + ".png"
+        try:
+            self.out_dir.mkdir(parents=True, exist_ok=True)
+            ok = img.save(str(self.out_dir / name))
+        except OSError:
+            ok = False
+        self.status.setText(f"Foto salva: {self.out_dir / name}" if ok else "Não consegui salvar a foto")
+
+    def _relayout(self):
+        while self.grid.count():
+            self.grid.takeAt(0)
+        self.page = min(self.page, self._page_count() - 1)
+        visible = self._visible_tiles()
+        n = len(visible)
+        for slot in self.slots:
+            slot.setParent(None)
+            slot.deleteLater()
+        self.slots = []
+        # vagas vazias da grade viram atalho para adicionar
+        total = self.layout_n if n and self.expanded is None else n
+        cols = max(1, math.ceil(math.sqrt(total)))
+        rows = math.ceil(total / cols)
+        for i, tile in enumerate(visible):
+            self.grid.addWidget(tile, i // cols, i % cols)
+        for i in range(n, total):
+            slot = QPushButton("+")
+            slot.setToolTip("Adicionar câmera")
+            slot.setObjectName("slot")
+            slot.setMinimumSize(120, 68)
+            slot.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Expanding)
+            slot.clicked.connect(lambda _=False: self._add_camera())
+            self.grid.addWidget(slot, i // cols, i % cols)
+            self.slots.append(slot)
+        for c in range(max(self.grid.columnCount(), self.grid.rowCount(), cols, rows)):
+            self.grid.setColumnStretch(c, 1 if c < cols else 0)
+            self.grid.setRowStretch(c, 1 if c < rows else 0)
+        for tile in self.tiles:
+            tile.setVisible(tile in visible)
+            tile.session.hidden = tile not in visible
+        self.grid_host.setVisible(n > 0)
+        self.empty.setVisible(n == 0)
+        self.btn_back.setVisible(self.expanded is not None)
+        for value, button in self.layout_buttons.items():
+            button.setChecked(self.expanded is None and value == self.layout_n)
+        self.pager.setVisible(self.expanded is None and self._page_count() > 1)
+        self.page_label.setText(f"{self.page + 1}/{self._page_count()}")
+        self._update_streams()
+
+    def _toggle_expand(self, tile):
+        self._expand(None if self.expanded is tile else tile)
+
+    def _expand(self, tile):
+        if tile is None and self.expanded is None:
+            return
+        self.expanded = tile
+        if tile is not None:
+            self._select(tile)
+        self._relayout()
+
+    def _wanted_path(self, tile):
+        """Caminho que a camera deve usar agora (substream so na grade).
+
+        No tipo dvrip e o nome do stream: "Main" ou "Extra1"."""
+        alone = self.expanded is tile or (
+            self.expanded is None and self.layout_n == 1 and tile in self._visible_tiles()
+        )
+        reduced = (not alone and len(self.tiles) > 1
+                   and tile.cam.substream and not tile.sub_failed)
+        if tile.cam.profile == PROFILE_DVRIP:
+            return EXTRA if reduced else MAIN
+        path = tile.cam.effective_path()
+        if path is None:
+            return None
+        if reduced:
+            return substream_path(path) or path
+        return path
+
+    def _update_streams(self):
+        # troca substream/principal so de quem esta conectado e saudavel;
+        # gravando, fica no stream atual (o SPS mudaria no meio do arquivo)
+        for tile in self.tiles:
+            if not tile.session.started or tile.kind in STOP_KINDS:
+                continue
+            if tile.session.recording:
+                continue
+            if self._wanted_path(tile) != tile.raw_path:
+                self._connect(tile)
+
+    # --------------------------------------------------------------- conexao
+
+    def _connect(self, tile):
+        cam = tile.cam
+        if cam.auth_failed:
+            # recusada antes (talvez em outra execucao): nao gasta outra tentativa
+            tile.session.stop()
+            tile.set_state(AUTH_FAILED, "A câmera recusou a senha salva; informe a senha de novo")
+            self._after_state(tile)
+            return
+        password, allow_empty = self._credential(tile)
+        if cam.profile in (PROFILE_RTSP, PROFILE_DVRIP) and not password and not allow_empty:
+            # sem senha a camera so recusaria: espera o usuario (senha vazia
+            # so com "Câmera sem senha" marcada)
+            tile.session.stop()
+            tile.set_state(NEED_PASSWORD, "Esta câmera exige senha")
+            self._after_state(tile)
+            return
+        tile.raw_path = self._wanted_path(tile)
+        path = tile.raw_path if cam.profile == PROFILE_DVRIP else fill_password(tile.raw_path, password)
+        tile.session.start(
+            cam.host, cam.port, path, cam.user, password, cam.profile,
+            allow_empty=allow_empty,
+        )
+        tile.set_state(CONNECTING, f"Conectando a {cam.host}…")
+        self._after_state(tile)
+
+    def _disconnect(self, tile, msg="Desconectado"):
+        self._drop_link(tile)
+        tile.session.stop()
+        tile.video.clear()
+        tile.set_state(None, msg)
+        self._after_state(tile)
+
+    def _on_state(self, tile, gen, kind, msg):
+        # estado enfileirado de um cliente ja substituido (troca de stream)
+        # nao pode derrubar a sessao nova
+        if gen != tile.session._gen:
+            return
+        dvrip = tile.cam.profile == PROFILE_DVRIP
+        if (kind == NOT_FOUND and not dvrip
+                and tile.raw_path != tile.cam.effective_path()):
+            # substream inexistente nesse firmware: segue no principal
+            tile.sub_failed = True
+            self._connect(tile)
+            return
+        if kind == LIVE and dvrip and tile.raw_path == EXTRA:
+            client = tile.session.client
+            if client is not None and client.stream == MAIN:
+                # Extra1 recusado: o cliente ja caiu no Main sem novo login
+                tile.sub_failed = True
+                tile.raw_path = MAIN
+        tile.set_state(kind, msg)
+        if kind == AUTH_FAILED:
+            tile.rejected = self._credential(tile)[0]
+            tile.cam.auth_failed = True
+            if dvrip:
+                tile.cam.dvrip_failed = True
+            self._persist(tile)
+        if kind in STOP_KINDS:
+            tile.session.stop()
+        self._after_state(tile)
+
+    def _on_message(self, tile, msg):
+        if tile is self.selected:
+            self.status.setText(f"{tile.cam.label}: {msg}")
+
+    def _after_state(self, tile):
+        self._refresh_sidebar()
+        if tile is self.selected:
+            self.status.setText(f"{tile.cam.label}: {tile.msg}")
+            self._refresh_tools()
+
+    @staticmethod
+    def _credential(tile):
+        """(senha, allow_empty) que esta camera usa agora."""
+        if tile.cam.profile == PROFILE_DVRIP and tile.cam.no_password:
+            return "", True
+        return tile.password, False
+
+    def _persist(self, tile):
+        if tile.adhoc:
+            return
+        try:
+            self.store.upsert(tile.cam)
+        except (OSError, ValueError) as e:
+            self.status.setText(f"Não consegui salvar a lista de câmeras: {e}")
+
+    # -------------------------------------------------------------- selecao
+
+    def _select(self, tile):
+        if self.selected is tile:
+            return
+        if self.selected is not None:
+            self.selected.set_selected(False)
+        self.selected = tile
+        if tile is not None:
+            tile.set_selected(True)
+            self.status.setText(f"{tile.cam.label}: {tile.msg}")
+        self._refresh_tools()
+
+    def _refresh_tools(self):
+        tile = self.selected
+        has = tile is not None
+        started = has and tile.session.started
+        for b in (self.btn_conn, self.btn_edit, self.btn_rotate,
+                  self.btn_zoom_in, self.btn_zoom_out):
+            b.setEnabled(has)
+        self._set_tool(self.btn_conn, "stop" if started else "connect",
+                       "Desconectar" if started else "Conectar")
+        self.btn_rec.setEnabled(has and tile.session.active)
+        recording = has and tile.session.recording
+        self._set_tool(self.btn_rec, "stop" if recording else "record",
+                       "Parar gravação" if recording else "Gravar", "#FF6B6B")
+        # PTZ e o comando proprietario da Yoosee: no perfil rtsp some
+        yoosee = has and tile.cam.profile == PROFILE_YOOSEE
+        self.ptz_box.setVisible(yoosee)
+        for b in self.ptz_buttons.values():
+            b.setEnabled(yoosee and tile.session.active)
+        if has:
+            self.zoom_label.setText(f"{tile.video.zoom:.1f}x")
+            tile.refresh()
+        self._refresh_sidebar()
+        self._refresh_alert()
+        # DVRIP so com o video ao vivo: ali a senha ja foi aceita pela camera
+        xm = has and tile.cam.profile in (PROFILE_RTSP, PROFILE_DVRIP)
+        self.btn_ptz.setVisible(xm)
+        self.btn_sd.setVisible(xm)
+        self.btn_sd.setEnabled(xm and tile.kind == LIVE)
+        self._refresh_ptz()
+
+    def _refresh_alert(self):
+        tile = self.selected
+        if tile is None or tile.kind not in AUTH_KINDS:
+            self.alert.hide()
+            return
+        if tile.kind == AUTH_FAILED:
+            text = (f"A câmera “{tile.cam.label}” recusou a senha. Confira e informe de "
+                    "novo (várias tentativas erradas podem bloquear a conta).")
+        else:
+            text = f"A câmera “{tile.cam.label}” exige senha."
+        self.alert.setText(
+            f"🔒 {text} <a href='senha' style='color:#FFFFFF'>Informar senha</a>"
+        )
+        self.alert.show()
+
+    def _tile_menu(self, tile, pos):
+        menu = QMenu(self)
+        menu.addAction("Desconectar" if tile.session.started else "Conectar", self._toggle_conn)
+        menu.addAction("Editar…", self._edit_selected)
+        menu.addAction("Voltar à grade" if self.expanded is tile else "Ampliar",
+                       lambda: self._toggle_expand(tile))
+        menu.addSeparator()
+        menu.addAction("Excluir…", lambda: self._delete(tile, confirm=True))
+        menu.exec(pos)
+
+    # ------------------------------------------------------------- cadastro
+
+    def _scan_network(self):
+        dlg = ScanDialog(self, [t.cam.host for t in self.tiles])
+        dlg.setStyleSheet(STYLE)
+        if dlg.exec() != QDialog.Accepted or dlg.chosen is None:
+            return
+        d = dlg.chosen
+        self._add_camera(Camera(name=d.name, host=d.ip, port=d.port, profile=d.profile))
+
+    def _add_camera(self, prefill=None):
+        dlg = CameraDialog(self, prefill=prefill)
+        if dlg.exec() != QDialog.Accepted:
+            return
+        tile = self._add_tile(dlg.result_cam)
+        self._apply_dialog(tile, dlg)
+        self._select(tile)
+        self.expanded = None
+        self.page = self.tiles.index(tile) // self.layout_n
+        self._relayout()
+        self._connect(tile)
+
+    def _edit_selected(self):
+        tile = self.selected
+        if tile is None:
+            return
+        alert = None
+        if tile.kind == AUTH_FAILED or tile.cam.auth_failed:
+            alert = "A câmera recusou a senha. Digite a senha correta."
+        elif tile.kind == NEED_PASSWORD:
+            alert = "Esta câmera exige senha."
+        # depois de reabrir o app a senha recusada e a que veio do cofre
+        rejected = tile.rejected
+        if rejected is None and tile.cam.auth_failed:
+            rejected = self._credential(tile)[0]
+        dlg = CameraDialog(self, tile.cam, has_password=bool(tile.password),
+                           alert=alert, rejected=rejected)
+        code = dlg.exec()
+        if code == CameraDialog.DELETE:
+            self._delete(tile)
+            return
+        if code != QDialog.Accepted:
+            return
+        self._drop_link(tile)
+        tile.session.stop()
+        tile.cam = dlg.result_cam
+        tile.session.name = tile.cam.label
+        tile.sub_failed = False
+        tile.adhoc = False  # salvar uma camera avulsa (--host) a torna salva
+        self._apply_dialog(tile, dlg)
+        self._relayout()
+        self._connect(tile)
+
+    def _apply_dialog(self, tile, dlg):
+        if dlg.new_password is not None:
+            tile.password = dlg.new_password
+            tile.rejected = None
+        tile.adhoc = False
+        self._persist(tile)
+        if tile.cam.no_password:
+            vault.delete(tile.cam.id)
+        elif dlg.remember and tile.password:
+            if not vault.set(tile.cam.id, tile.password):
+                self.status.setText("Cofre indisponível: a senha vale so nesta sessão")
+        elif not dlg.remember:
+            vault.delete(tile.cam.id)
+
+    def _delete(self, tile, confirm=False):
+        if confirm:
+            ok = QMessageBox.question(
+                self, "Excluir câmera",
+                f"Excluir “{tile.cam.label}”? A senha salva no cofre também será apagada.",
+            )
+            if ok != QMessageBox.Yes:
+                return
+        self._drop_link(tile)
+        tile.session.stop()
+        self.tiles.remove(tile)
+        if not tile.adhoc:
+            try:
+                self.store.remove(tile.cam.id)
+            except OSError as e:
+                self.status.setText(f"Não consegui salvar a lista de câmeras: {e}")
+        vault.delete(tile.cam.id)
+        self._deleted = getattr(self, "_deleted", [])
+        self._deleted.append(tile.session)  # threads ainda podem estar saindo
+        if self.expanded is tile:
+            self.expanded = None
+        if self.selected is tile:
+            self.selected = None
+            if self.tiles:
+                self._select(self.tiles[0])
+        tile.setParent(None)
+        tile.hide()
+        self._relayout()
+        self._refresh_tools()
 
     # ------------------------------------------------------------------ acoes
 
     def _toggle_conn(self):
-        if self.controller.client is not None:
-            self.controller.stop()
-            self.video.clear()
-            self._set_connected(False)
-            self.status.setText("Desconectado")
+        tile = self.selected
+        if tile is None:
             return
-        host = self.ip.text().strip()
-        if not host:
-            self.status.setText("Informe o IP da camera")
+        if tile.session.started:
+            self._disconnect(tile)
             return
-        self.controller.start(host, self.password.text())
-        self._set_connected(True)
+        if tile.cam.auth_failed or tile.kind in AUTH_KINDS:
+            self._edit_selected()  # repetir a mesma senha nao adianta
+            return
+        self._connect(tile)
+
+    def _ptz(self, cmd):
+        if self.selected is not None:
+            self.selected.session.ptz(cmd)
 
     def _toggle_rec(self):
-        self.status.setText(self.controller.toggle_recording(self.out_dir))
+        tile = self.selected
+        if tile is None:
+            return
+        self.status.setText(f"{tile.cam.label}: " + tile.session.toggle_recording(self.out_dir))
+        self._refresh_tools()
 
     def _rotate(self):
-        self.video.rotation = (self.video.rotation + 90) % 360
-        self.video.update()
+        if self.selected is None:
+            return
+        video = self.selected.video
+        video.rotation = (video.rotation + 90) % 360
+        video.update()
 
     def _zoom(self, delta):
-        self.video.zoom = min(MAX_ZOOM, max(MIN_ZOOM, self.video.zoom + delta))
-        self.zoom_label.setText(f"{self.video.zoom:.1f}x")
-        self.video.update()
+        if self.selected is None:
+            return
+        video = self.selected.video
+        video.zoom = min(MAX_ZOOM, max(MIN_ZOOM, video.zoom + delta))
+        self.zoom_label.setText(f"{video.zoom:.1f}x")
+        video.update()
 
     # ------------------------------------------------- zoom da camera (hold)
 
@@ -286,7 +1611,7 @@ class MainWindow(QWidget):
         self._zoom_repeat = repeat
 
     def _zoom_send(self, zoom_in):
-        self.controller.ptz("ZOOM_IN" if zoom_in else "ZOOM_OUT")
+        self._ptz("ZOOM_IN" if zoom_in else "ZOOM_OUT")
 
     def _zoom_release(self, zoom_in):
         timer = getattr(self, "_zoom_hold_timer", None)
@@ -303,7 +1628,7 @@ class MainWindow(QWidget):
         if held is None:
             self._zoom(ZOOM_STEP if zoom_in else -ZOOM_STEP)
         else:
-            self.controller.ptz("ZOOM_STOP")
+            self._ptz("ZOOM_STOP")
             self._zoom_held = None
 
     def _ptz_repeat(self, cmd):
@@ -311,59 +1636,51 @@ class MainWindow(QWidget):
         # release (ja solto) nao repete.
         b = self.ptz_buttons.get(cmd)
         if b is not None and b.isDown():
-            self.controller.ptz(cmd)
+            self._ptz(cmd)
 
-    # ---------------------------------------------------------------- callbacks
+    # ------------------------------------------------------------ encerramento
 
-    def _on_state(self, msg):
-        self.status.setText(msg)
-
-    def _on_client_closed(self, client):
-        # o cliente desistiu de reconectar: volta para "Conectar" e fecha a
-        # gravacao, mantendo a mensagem de erro no status
-        if client is not self.controller.client:
-            return
-        self.controller.stop()
-        self.video.clear()
-        self._set_connected(False)
-
-    def _on_frame(self, img):
-        self.video.set_image(img)
-
-    def _on_au(self, nals, pts, arrived):
-        self.controller.capture_csd(nals)
-        # Decoder mais lento que a camera: em vez de acumular atraso na fila,
-        # descarta e retoma no proximo keyframe (a gravacao recebe tudo).
-        c = self.controller
-        if time.monotonic() - arrived > MAX_DECODE_LAG:
-            c.skip_to_key = True
-        elif c.skip_to_key and any(16 <= HevcDepacketizer.nal_type(n) <= 21 for n in nals):
-            c.skip_to_key = False
-        if not c.skip_to_key:
-            c.player.push(HevcDepacketizer.annexb(nals), pts)
-        if self.controller.recording and self.controller.muxer:
-            self.controller.muxer.add_access_unit(nals, pts)
-
-    def _set_connected(self, connected):
-        self.btn_conn.setText("Desconectar" if connected else "Conectar")
-        self.btn_rec.setEnabled(connected)
-        self.ip.setEnabled(not connected)
-        for b in self.ptz_buttons.values():
-            b.setEnabled(connected)
+    def shutdown(self, timeout=3.0):
+        """Para todas as cameras e espera as threads (prazo unico p/ todas)."""
+        self._watch.stop()
+        sessions = [t.session for t in self.tiles] + getattr(self, "_deleted", [])
+        for s in sessions:
+            s.stop()
+        for tile in list(self.links):
+            self._drop_link(tile)
+        deadline = time.time() + timeout
+        joined = all([s.join(deadline) for s in sessions])
+        for link in self._old_links:
+            link.join(max(deadline - time.time(), 0))
+        return joined
 
     def closeEvent(self, event):  # noqa: N802
-        self.controller.stop()
+        self.shutdown()
         super().closeEvent(event)
 
 
 def window_icon():
     """Icone do app (tambem usado pelo atalho do sistema)."""
-    return QIcon(str(Path(__file__).with_name("icon.png")))
+    path = str(Path(__file__).with_name("icon.png"))
+    if sys.platform != "darwin":
+        return QIcon(path)
+    # o Dock espera ~10% de margem; sem ela o icone fica maior que os vizinhos
+    canvas = QPixmap(512, 512)
+    canvas.fill(Qt.transparent)
+    painter = QPainter(canvas)
+    painter.setRenderHint(QPainter.SmoothPixmapTransform, True)
+    painter.drawPixmap(QRect(50, 50, 412, 412), QPixmap(path))
+    painter.end()
+    return QIcon(canvas)
 
 
-def run(host=None, password=""):
+def run(host=None, password="", profile=PROFILE_YOOSEE, path=None, port=None):
+    if port is None:
+        port = DVRIP_PORT if profile == PROFILE_DVRIP else 554
     app = QApplication([])
+    # antes de qualquer QStandardPaths: define a pasta de config do app
+    app.setApplicationName("YooFree")
     app.setWindowIcon(window_icon())
-    win = MainWindow(host, password)
+    win = MainWindow(host, password, profile, path, port)
     win.show()
     app.exec()
