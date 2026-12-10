@@ -73,6 +73,7 @@ class VideoWidget(QWidget):
 class Controller(QObject):
     """Ponte entre as threads do RTSP e a UI (sinais enfileirados)."""
 
+    clientClosed = Signal(object)
     stateChanged = Signal(str)
     auReceived = Signal(list, int)
 
@@ -92,7 +93,9 @@ class Controller(QObject):
             on_access_unit=lambda nals, pts: self.auReceived.emit(nals, pts),
             on_state=lambda msg: self.stateChanged.emit(msg),
             password=password,
+            on_closed=lambda: self.clientClosed.emit(client),
         )
+        client = self.client
         self.client.start()
 
     def stop(self):
@@ -158,6 +161,7 @@ class MainWindow(QWidget):
         )
         self.controller = Controller()
         self.controller.stateChanged.connect(self._on_state)
+        self.controller.clientClosed.connect(self._on_client_closed)
         self.controller.auReceived.connect(self._on_au)
         self.controller.player.frameReady.connect(self._on_frame)
         self.controller.player.error.connect(self._on_state)
@@ -309,6 +313,15 @@ class MainWindow(QWidget):
 
     def _on_state(self, msg):
         self.status.setText(msg)
+
+    def _on_client_closed(self, client):
+        # o cliente desistiu de reconectar: volta para "Conectar" e fecha a
+        # gravacao, mantendo a mensagem de erro no status
+        if client is not self.controller.client:
+            return
+        self.controller.stop()
+        self.video.clear()
+        self._set_connected(False)
 
     def _on_frame(self, img):
         self.video.set_image(img)
