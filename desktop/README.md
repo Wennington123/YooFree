@@ -56,7 +56,24 @@ yoofree --host 192.168.1.2 --password segredo   # firmware que pede auth
 
 O campo **senha** (opcional) também está na janela; por linha de comando dá pra usar
 `--password` ou a variável `YOOFREE_RTSP_PASSWORD`. O keepalive RTSP vai a cada 10s
-e a conexão reconecta sozinha se cair.
+e a conexão reconecta sozinha (com espera crescente até 30s) se cair, se a câmera
+estiver fora do ar ou se o vídeo parar por 10s.
+
+**Câmeras XMEye / iCSee** (Xiongmai, porta 34567): é o tipo padrão de câmera nova
+(ou `--profile dvrip`). O vídeo ao vivo vem pelo mesmo protocolo do app iCSee/VMS
+(DVRIP), H.264 ou H.265, com qualidade reduzida (Extra1) na grade e cheia ao
+ampliar; PTZ e gravações do cartão SD usam a porta da câmera. Câmera de fábrica sem
+senha: marque **Câmera sem senha** no cadastro (o app nunca tenta senha vazia
+sozinho). Senha recusada não é reenviada, nem ao reabrir o app.
+
+**RTSP padrão** (`Server: H264DVR`, Digest, porta 554): escolha **RTSP** na
+janela ou use `--profile rtsp`. O caminho padrão é
+`user=admin&password=&channel=1&stream=0.sdp` (`stream=1` = substream, usado
+automaticamente na grade; edite no cadastro da câmera ou com `--path`). Se o
+firmware quiser a senha no caminho, use `password={senha}`: o marcador é trocado
+pela senha só na hora de conectar. Vídeo H.264 ou H.265 conforme o SDP; gravar
+só em H.265 e sem PTZ nesse perfil. Senha errada para na primeira recusa, sem
+reconectar (nem ao reabrir o app), para não bloquear a conta da câmera.
 
 Desinstalar: `bash packaging/uninstall.sh`
 
@@ -149,9 +166,14 @@ YOOFREE_PLAYER=gst python3 main.py    # GStreamer
 ## Uso
 
 1. Aparelho na **mesma rede Wi‑Fi** da câmera.
-2. Digite o **IP da câmera** e clique em **Conectar**.
-3. **PTZ**: `^ v < >`. **Zoom**: `−` / `+` (1x–5x). **Girar**: rotaciona 90°.
-4. **Gravar** salva MP4 em `~/Videos/YooFree/` (Linux),
+2. **Adicionar câmera**: nome, IP, porta, perfil e senha. A lista fica em
+   `cameras.json` na pasta de configuração do usuário; a **senha vai só para o
+   cofre do sistema** (Keychain, Credential Manager, Secret Service) via
+   `keyring`. Sem cofre, a senha vale só até fechar o app.
+3. As câmeras salvas conectam sozinhas na **grade**; clique seleciona, duplo
+   clique amplia/volta (Esc volta). Os botões abaixo agem na selecionada.
+4. **PTZ**: `^ v < >`. **Zoom**: `−` / `+` (1x–5x). **Girar**: rotaciona 90°.
+5. **Gravar** salva MP4 em `~/Videos/YooFree/` (Linux),
    `~/Movies/YooFree/` (macOS) ou `%USERPROFILE%\Videos\YooFree\` (Windows).
 
 ---
@@ -172,10 +194,13 @@ porque o `MediaMuxer` de lá quebra com HEVC.
 
 ```
 yoofree/
-  rtsp.py        cliente RTSP mínimo (SETUP/PLAY + PTZ)
+  rtsp.py        cliente RTSP mínimo (SETUP/PLAY + PTZ; perfil rtsp com Digest)
+  h264.py        depacketizer RTP -> H.264
+  cameras.py     câmeras salvas (cameras.json, sem senha)
+  vault.py       senhas no cofre do sistema (keyring, opcional)
   hevc.py        depacketizer RTP -> HEVC
   muxer.py       muxer MP4 próprio
-  player.py      escolhe o backend
+  player.py      escolhe o backend + fila de decodificação por câmera
   player_gst.py  backend GStreamer (Linux)
   player_av.py   backend PyAV/FFmpeg (macOS e Windows)
   ui.py          janela PySide6

@@ -2,3 +2,5 @@
 PySide6>=6.6
 av>=12.0
 numpy>=1.24
+# senhas das cameras no cofre do sistema (opcional: sem ele a senha vale so na sessao)
+keyring>=24

@@ -21,6 +21,8 @@ class AccessUnit:
 
 
 class HevcDepacketizer:
+    PARAM_TYPES = (32, 33, 34)  # VPS, SPS, PPS
+
     def __init__(self):
         self._au = []
         self._fubuf = bytearray()

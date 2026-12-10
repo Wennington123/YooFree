@@ -4,6 +4,8 @@
 Uso:
   python3 main.py                 # abre a janela
   python3 main.py --host 192.168.1.2   # ja conecta na camera
+  python3 main.py --host 192.168.1.2 --profile rtsp   # RTSP padrao (554)
+  python3 main.py --host 192.168.1.2 --profile dvrip  # XMEye/iCSee (34567)
 """
 
 import argparse
@@ -29,6 +31,9 @@ def selftest() -> int:
     print(f"PyAV {av.__version__} (libavcodec {codecs.get('libavcodec', '?')})")
     decoder = av.CodecContext.create("hevc", "r")
     print(f"decoder HEVC: {decoder.codec.name}")
+    from yoofree import vault  # noqa: PLC0415  (so consulta o backend, nao le senha)
+
+    print(f"cofre de senhas: {'disponivel' if vault.available() else 'indisponivel'}")
     return 0
 
 
@@ -40,11 +45,21 @@ def main():
         default=os.environ.get("YOOFREE_RTSP_PASSWORD", ""),
         help="senha RTSP (so para firmwares que pedem autenticacao)",
     )
+    parser.add_argument(
+        "--profile",
+        choices=("yoosee", "rtsp", "dvrip"),
+        default="yoosee",
+        help="yoosee (padrao), rtsp (RTSP padrao com Digest) ou dvrip "
+        "(XMEye/iCSee, porta 34567)",
+    )
+    parser.add_argument("--path", help="caminho RTSP do perfil rtsp")
+    parser.add_argument("--port", type=int, default=None,
+                        help="porta (padrao 554; 34567 no perfil dvrip)")
     parser.add_argument("--selftest", action="store_true", help=argparse.SUPPRESS)
     args = parser.parse_args()
     if args.selftest:
         raise SystemExit(selftest())
-    run(args.host, args.password)
+    run(args.host, args.password, args.profile, args.path, args.port)
 
 
 if __name__ == "__main__":

@@ -103,6 +103,7 @@ if [ -n "$AV_LIBS" ]; then EXTRA=(--add-binary "$AV_LIBS/*:av.libs"); fi
   --distpath "$DIST" --workpath "$BUILD/work" --specpath "$BUILD" \
   --collect-submodules yoofree --collect-data yoofree \
   --collect-binaries av --collect-data av \
+  --collect-submodules keyring --copy-metadata keyring \
   ${EXTRA[@]+"${EXTRA[@]}"} \
   --exclude-module tkinter --exclude-module gi \
   main.py > "$BUILD/pyinstaller.log" 2>&1 || { tail -40 "$BUILD/pyinstaller.log"; exit 1; }
