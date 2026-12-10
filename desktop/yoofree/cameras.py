@@ -151,6 +151,12 @@ class CameraStore:
         self.cameras[index:index] = cams
         self.save()
 
+    def reorder(self, ids):
+        """Grava a nova ordem; quem nao esta em ids fica no fim, como estava."""
+        position = {cam_id: i for i, cam_id in enumerate(ids)}
+        self.cameras.sort(key=lambda c: position.get(c.id, len(position)))
+        self.save()
+
     def remove(self, cam_id):
         self.cameras = [c for c in self.cameras if c.id != cam_id]
         self.save()

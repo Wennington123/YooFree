@@ -9,6 +9,7 @@ from dataclasses import replace
 from pathlib import Path
 
 from PySide6.QtCore import (
+    QMimeData,
     QRect,
     QObject,
     QPointF,
@@ -20,6 +21,7 @@ from PySide6.QtCore import (
 )
 from PySide6.QtGui import (
     QColor,
+    QDrag,
     QFont,
     QIcon,
     QKeySequence,
@@ -159,6 +161,7 @@ BADGES = {
 AUTH_KINDS = (NEED_PASSWORD, AUTH_FAILED)
 SIDEBAR_OPEN, SIDEBAR_CLOSED = 230, 56
 LAYOUTS = (1, 4, 9, 16)
+CAMERA_MIME = "application/x-yoofree-camera"  # arrastar quadro: leva o id
 MAX_LENSES = 8  # ChannelNum absurdo nao vira centenas de quadros
 
 
@@ -190,6 +193,25 @@ def _repolish(widget):
     widget.style().polish(widget)
 
 
+class CameraList(QListWidget):
+    """Lista lateral com arrastar e soltar para mudar a ordem."""
+
+    reordered = Signal()
+
+    def __init__(self):
+        super().__init__()
+        self.setDragDropMode(QListWidget.InternalMove)
+        self.setDefaultDropAction(Qt.MoveAction)
+
+    def ids(self):
+        return [self.item(i).data(Qt.UserRole) for i in range(self.count())]
+
+    def dropEvent(self, event):  # noqa: N802
+        super().dropEvent(event)
+        # depois que o Qt terminar de mover o item
+        QTimer.singleShot(0, self.reordered.emit)
+
+
 class VideoWidget(QWidget):
     """Mostra o frame com fit + zoom + rotacao, e o selo da camera por cima."""
 
@@ -199,10 +221,14 @@ class VideoWidget(QWidget):
     snapshotRequested = Signal()
     recordRequested = Signal()
     expandRequested = Signal()
+    dragRequested = Signal()
+    cameraDropped = Signal(str)  # id da camera solta sobre este quadro
 
     def __init__(self):
         super().__init__()
         self._image = None
+        self._press = None
+        self.setAcceptDrops(True)
         self.actions_bar = QWidget(self)
         self.actions_bar.setStyleSheet("background: transparent;")
         row = QHBoxLayout(self.actions_bar)
@@ -261,7 +287,27 @@ class VideoWidget(QWidget):
 
     def mousePressEvent(self, event):  # noqa: N802
         if event.button() == Qt.LeftButton:
+            self._press = event.position().toPoint()
             self.clicked.emit()
+
+    def mouseMoveEvent(self, event):  # noqa: N802
+        if self._press is None or not event.buttons() & Qt.LeftButton:
+            return
+        if (event.position().toPoint() - self._press).manhattanLength() >= QApplication.startDragDistance():
+            self._press = None
+            self.dragRequested.emit()
+
+    def mouseReleaseEvent(self, event):  # noqa: N802
+        self._press = None
+
+    def dragEnterEvent(self, event):  # noqa: N802
+        if event.mimeData().hasFormat(CAMERA_MIME):
+            event.acceptProposedAction()
+
+    def dropEvent(self, event):  # noqa: N802
+        if event.mimeData().hasFormat(CAMERA_MIME):
+            event.acceptProposedAction()
+            self.cameraDropped.emit(bytes(event.mimeData().data(CAMERA_MIME)).decode())
 
     def mouseDoubleClickEvent(self, event):  # noqa: N802
         if event.button() == Qt.LeftButton:
@@ -865,7 +911,8 @@ class MainWindow(QWidget):
         self.btn_side.clicked.connect(self._toggle_sidebar)
         side_top.addWidget(self.side_title, 1)
         side_top.addWidget(self.btn_side)
-        self.cam_list = QListWidget()
+        self.cam_list = CameraList()
+        self.cam_list.reordered.connect(self._list_reordered)
         self.cam_list.setIconSize(QSize(12, 12))
         self.cam_list.setHorizontalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
         self.cam_list.setContextMenuPolicy(Qt.CustomContextMenu)
@@ -1140,14 +1187,20 @@ class MainWindow(QWidget):
             self.cam_list.takeItem(self.cam_list.count() - 1)
         for i, tile in enumerate(self.tiles):
             item = self.cam_list.item(i)
+            item.setData(Qt.UserRole, tile.cam.id)
             state, color = BADGES.get(tile.kind, BADGES[None])
             item.setIcon(_dot_icon(color))
             item.setText(f"{tile.cam.label}\n{state}" if self.sidebar_open else "")
             item.setToolTip(f"{tile.cam.label} — {state}")
             item.setSelected(tile is self.selected)
 
+    def _tile_by_id(self, cam_id):
+        return next((t for t in self.tiles if t.cam.id == cam_id), None)
+
     def _list_clicked(self, item):
-        tile = self.tiles[self.cam_list.row(item)]
+        tile = self._tile_by_id(item.data(Qt.UserRole))
+        if tile is None:
+            return
         self._select(tile)
         if self.expanded is not None:
             self._expand(tile)
@@ -1159,9 +1212,52 @@ class MainWindow(QWidget):
         item = self.cam_list.itemAt(pos)
         if item is None:
             return
-        tile = self.tiles[self.cam_list.row(item)]
+        tile = self._tile_by_id(item.data(Qt.UserRole))
+        if tile is None:
+            return
         self._select(tile)
         self._tile_menu(tile, self.cam_list.mapToGlobal(pos))
+
+    # ----------------------------------------------------------------- ordem
+
+    def _list_reordered(self):
+        order = [self._tile_by_id(i) for i in self.cam_list.ids()]
+        if None in order or len(set(order)) != len(self.tiles):
+            self._refresh_sidebar()  # soltura estranha: volta ao que era
+            return
+        self._set_order(order)
+
+    def _move_tile(self, cam_id, target):
+        """Quadro solto sobre outro: assume a posicao dele."""
+        tile = self._tile_by_id(cam_id)
+        if tile is None or tile is target:
+            return
+        order = list(self.tiles)
+        index = order.index(target)
+        order.remove(tile)
+        order.insert(index, tile)
+        self._set_order(order)
+
+    def _set_order(self, order):
+        """Uma ordem so: lista lateral, grade, paginas e cameras.json."""
+        if order != self.tiles:
+            self.tiles = order
+            try:
+                self.store.reorder([t.cam.id for t in order])
+            except (OSError, ValueError) as e:
+                self.status.setText(f"Não consegui salvar a ordem: {e}")
+            self._relayout()
+        self._refresh_sidebar()
+
+    def _drag_tile(self, tile):
+        if self.expanded is not None or len(self.tiles) < 2:
+            return
+        mime = QMimeData()
+        mime.setData(CAMERA_MIME, tile.cam.id.encode())
+        drag = QDrag(tile.video)
+        drag.setMimeData(mime)
+        drag.setPixmap(tile.grab().scaledToWidth(180, Qt.SmoothTransformation))
+        drag.exec(Qt.MoveAction)
 
     # ----------------------------------------------------------------- grade
 
@@ -1175,6 +1271,8 @@ class MainWindow(QWidget):
         tile.video.snapshotRequested.connect(lambda t=tile: self._snapshot(t))
         tile.video.recordRequested.connect(lambda t=tile: (self._select(t), self._toggle_rec()))
         tile.video.expandRequested.connect(lambda t=tile: self._toggle_expand(t))
+        tile.video.dragRequested.connect(lambda t=tile: self._drag_tile(t))
+        tile.video.cameraDropped.connect(lambda i, t=tile: self._move_tile(i, t))
         self.tiles.insert(len(self.tiles) if index is None else index, tile)
         return tile
 
