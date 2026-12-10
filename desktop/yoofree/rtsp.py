@@ -50,12 +50,14 @@ class RtspClient:
         on_state=None,
         password="",
         user="admin",
+        on_closed=None,
     ):
         self.host = host
         self.port = port
         self.path = path
         self.on_access_unit = on_access_unit or (lambda nals, pts_us: None)
         self.on_state = on_state or (lambda msg: None)
+        self.on_closed = on_closed or (lambda: None)
         self.user = user or "admin"
         self.password = password or ""
 
@@ -136,7 +138,9 @@ class RtspClient:
             end = time.time() + delay
             while self._running and time.time() < end:
                 time.sleep(0.2)
-        self._running = False
+        if self._running:  # desistiu sozinho (nao foi stop())
+            self._running = False
+            self.on_closed()
 
     def _connect_and_stream(self):
         self.on_state(f"Conectando a {self.host}…")
