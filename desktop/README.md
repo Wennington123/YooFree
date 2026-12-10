@@ -59,8 +59,9 @@ O campo **senha** (opcional) também está na janela; por linha de comando dá p
 e a conexão reconecta sozinha (com espera crescente até 30s) se cair, se a câmera
 estiver fora do ar ou se o vídeo parar por 10s.
 
-**Câmeras XMEye / iCSee** (Xiongmai, porta 34567): é o tipo padrão de câmera nova
-(ou `--profile dvrip`). O vídeo ao vivo vem pelo mesmo protocolo do app iCSee/VMS
+**Câmeras XMEye / iCSee** (Xiongmai, porta 34567): escolha **XMEye / iCSee** no
+cadastro (câmera nova vem como Yoosee, porta 554; a busca na rede já preenche o
+tipo) ou use `--profile dvrip`. O vídeo ao vivo vem pelo mesmo protocolo do app iCSee/VMS
 (DVRIP), H.264 ou H.265, com qualidade reduzida (Extra1) na grade e cheia ao
 ampliar; PTZ e gravações do cartão SD usam a porta da câmera. Câmera de fábrica sem
 senha: marque **Câmera sem senha** no cadastro (o app nunca tenta senha vazia

@@ -586,8 +586,8 @@ class CameraDialog(QDialog):
                  prefill=None):
         super().__init__(parent)
         self.editing = cam is not None
-        # cadastro novo ja vem pronto para Xiongmai/XMEye (iCSee): basta IP e senha
-        self.cam = cam or prefill or Camera(profile=PROFILE_DVRIP, port=DVRIP_PORT)
+        # cadastro novo: Yoosee na 554 (padroes de Camera); a busca preenche o tipo
+        self.cam = cam or prefill or Camera()
         self.rejected = rejected
         self._has_password = has_password
         self.setWindowTitle("Editar câmera" if self.editing else "Adicionar câmera")
@@ -611,9 +611,9 @@ class CameraDialog(QDialog):
         # XMEye/iCSee = DVRIP (34567, como o app); RTSP padrao (554);
         # Yoosee/GW = fluxo proprio (sem DESCRIBE)
         self.profile = QComboBox()
+        self.profile.addItem("Yoosee", PROFILE_YOOSEE)
         self.profile.addItem("XMEye / iCSee", PROFILE_DVRIP)
         self.profile.addItem("RTSP", PROFILE_RTSP)
-        self.profile.addItem("Yoosee", PROFILE_YOOSEE)
         self.profile.setCurrentIndex(max(self.profile.findData(self.cam.profile), 0))
         # caminho RTSP nao aparece na tela: sai do tipo de camera (um caminho
         # proprio ja salvo e preservado)
