@@ -37,11 +37,21 @@ class Camera:
     # tipo dvrip: o usuario marcou "Câmera sem senha" (admin vazio de fabrica).
     # So com isso a senha vazia e enviada; nunca e tentada sozinha.
     no_password: bool = False
+    # tipo dvrip: canal (lente) deste quadro numa camera multi-lente
+    channel: int = 0
+    # no canal 0: quantos canais ja viraram quadro (excluir uma lente nao a recria)
+    lenses: int = 0
     id: str = field(default_factory=lambda: uuid.uuid4().hex)
 
     @property
     def label(self):
         return self.name or self.host
+
+    def account(self):
+        """Conta DVRIP (host, porta, usuario): lentes da mesma camera a dividem."""
+        if self.profile != PROFILE_DVRIP:
+            return None
+        return (self.host, self.port, self.user)
 
     def effective_path(self):
         if self.profile != PROFILE_RTSP:
@@ -56,7 +66,16 @@ class Camera:
         if cam.profile not in (PROFILE_YOOSEE, PROFILE_RTSP, PROFILE_DVRIP):
             cam.profile = PROFILE_YOOSEE
         cam.no_password = cam.no_password is True and cam.profile == PROFILE_DVRIP
+        cam.channel = _small_int(cam.channel) if cam.profile == PROFILE_DVRIP else 0
+        cam.lenses = _small_int(cam.lenses)
         return cam
+
+
+def _small_int(value):
+    try:
+        return min(max(int(value), 0), 255)
+    except (TypeError, ValueError):
+        return 0
 
 
 def config_dir():
@@ -123,6 +142,13 @@ class CameraStore:
                 break
         else:
             self.cameras.append(cam)
+        self.save()
+
+    def insert_after(self, after_id, cams):
+        """Insere logo depois de after_id (ou no fim) e salva."""
+        index = next((i + 1 for i, c in enumerate(self.cameras) if c.id == after_id),
+                     len(self.cameras))
+        self.cameras[index:index] = cams
         self.save()
 
     def remove(self, cam_id):

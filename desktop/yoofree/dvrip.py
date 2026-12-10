@@ -117,6 +117,8 @@ DVRIP_AUTH_KINDS = (AUTH_FAILED, USER_NOT_FOUND, ACCOUNT_LOCKED)
 DVRIP_TERMINAL_KINDS = DVRIP_AUTH_KINDS + (AUTH_UNKNOWN,)
 
 RET_OK = (100, 150)
+# usuario ja logado / conta em uso: a camera nao aceita outra sessao agora
+RET_BUSY = (104, 207, 212)
 
 # tabela 6.1 do protocolo (116 em branco no documento)
 RET_TEXT = {
@@ -186,6 +188,7 @@ LOGIN_RET_KIND = {
     206: ACCOUNT_LOCKED,
     104: ALREADY_LOGGED_IN,
     207: ALREADY_LOGGED_IN,
+    212: ALREADY_LOGGED_IN,  # conta em uso: limite de sessoes, nao e veredito da senha
     107: PERMISSION_DENIED,
 }
 
@@ -197,7 +200,8 @@ MESSAGES = {
     AUTH_UNKNOWN: "O login não teve resposta valida. Para não arriscar bloquear "
                   "a conta, confira a senha e conecte de novo manualmente",
     LOGIN_BUSY: "Ja ha um login DVRIP em andamento com esta conta",
-    ALREADY_LOGGED_IN: "A câmera diz que o usuário ja esta logado",
+    ALREADY_LOGGED_IN: "A câmera recusou mais uma sessão com este usuário (limite de "
+                       "conexões simultâneas). A senha não foi recusada",
     PERMISSION_DENIED: "Usuário sem permissao para esta operacao",
     OFFLINE: "Sem conexão com a câmera (DVRIP)",
     CLOSED: "Sessao DVRIP encerrada",

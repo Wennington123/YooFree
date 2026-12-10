@@ -49,10 +49,11 @@ class DvripLink(QObject):
     authFailed = Signal(str)
     _done = Signal(object, object)
 
-    def __init__(self, host, user, password, name="", port=PORT, allow_empty=False):
+    def __init__(self, host, user, password, name="", port=PORT, allow_empty=False, channel=0):
         super().__init__()
         self._args = (host, password, user, port or PORT, name)
         self._allow_empty = allow_empty
+        self.channel = channel  # lente da camera multi-lente (PTZ e gravacoes)
         self.blocked = None
         self.session = None
         self._ptz = None
@@ -86,7 +87,7 @@ class DvripLink(QObject):
                                allow_empty=self._allow_empty)
         session.login()
         self.session = session
-        self._ptz = DvripPtz(session)
+        self._ptz = DvripPtz(session, channel=self.channel)
 
     def _run(self):
         while True:
@@ -284,7 +285,8 @@ class RecordsDialog(QDialog):
         day = self.date.date().toPython()
         self.list.clear()
         self.records = []
-        self.link.run(lambda s, ptz: list_day(s, day), self._fill)
+        channel = self.link.channel
+        self.link.run(lambda s, ptz: list_day(s, day, channel=channel), self._fill)
 
     def _fill(self, records):
         self.records = records

@@ -34,6 +34,7 @@ import threading
 import time
 
 from .dvrip import (
+    ALREADY_LOGGED_IN,
     AUTH_UNKNOWN,
     DEFAULT_PORT,
     DVRIP_AUTH_KINDS,
@@ -48,6 +49,7 @@ from .dvrip import (
     MSG_MONITOR_DATA,
     OFFLINE,
     REPLY_TIMEOUT,
+    RET_BUSY,
     RET_OK,
     DvripError,
     DvripSession,
@@ -83,6 +85,13 @@ class _Retry(Exception):
 
 class _Refused(Exception):
     """A camera recusou o stream pedido (claim/start)."""
+
+
+def _refused(ret):
+    if ret in RET_BUSY:
+        # limite de sessoes: nao e a senha; FATAL sem laco de login
+        return _Refused(MESSAGES[ALREADY_LOGGED_IN])
+    return _Refused(f"Vídeo ao vivo recusado ({ret_text(ret)})")
 
 
 class _Reader:
@@ -143,6 +152,7 @@ class DvripLiveClient:
         self.user = user or "admin"
         self.name = name or self.host
         self.channel = int(channel)
+        self.channels = 1          # ChannelNum do ultimo login aceito
         self.on_access_unit = on_access_unit or (lambda nals, pts_us: None)
         self.on_state = on_state or (lambda kind, msg: None)
         self.on_codec = on_codec or (lambda codec: None)
@@ -263,6 +273,7 @@ class DvripLiveClient:
         except DvripError as e:
             self._login_failed(e)
         self._proven = True
+        self.channels = sess.channels
         if not self._running:
             return
         self._open_any(sess)
@@ -335,7 +346,7 @@ class DvripLiveClient:
             raise _Retry("A câmera não respondeu ao pedido de vídeo ao vivo") from None
         ret = reply_ret(reply)
         if ret not in RET_OK:
-            raise _Refused(f"Vídeo ao vivo recusado ({ret_text(ret)})")
+            raise _refused(ret)
         sock = sess.stream_on_main()
         reader = _Reader(sock)
         try:
@@ -359,7 +370,7 @@ class DvripLiveClient:
                     ret = reply_ret(decode_json(data))
                     if ret not in RET_OK:
                         sess.end_stream()
-                        raise _Refused(f"Vídeo ao vivo recusado ({ret_text(ret)})")
+                        raise _refused(ret)
                     break
         except (OSError, DvripError) as e:
             raise _Retry(net_reason(e) if isinstance(e, OSError) else str(e)) from None
@@ -388,14 +399,14 @@ class DvripLiveClient:
             raise _Refused("A câmera não respondeu ao pedido de vídeo ao vivo") from None
         ret = reply_ret(decode_json(pkt.data))
         if ret not in RET_OK:
-            raise _Refused(f"Vídeo ao vivo recusado ({ret_text(ret)})")
+            raise _refused(ret)
         reply = sess.request(MSG_MONITOR, {
             "Name": "OPMonitor",
             "OPMonitor": {"Action": "Start", "Parameter": self._params(stream)},
         })
         ret = reply_ret(reply)
         if ret not in RET_OK:
-            raise _Refused(f"Vídeo ao vivo recusado ({ret_text(ret)})")
+            raise _refused(ret)
         self._reader = _Reader(sock)
 
     def _stream(self, sess):

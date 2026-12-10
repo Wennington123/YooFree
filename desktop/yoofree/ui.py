@@ -159,6 +159,7 @@ BADGES = {
 AUTH_KINDS = (NEED_PASSWORD, AUTH_FAILED)
 SIDEBAR_OPEN, SIDEBAR_CLOSED = 230, 56
 LAYOUTS = (1, 4, 9, 16)
+MAX_LENSES = 8  # ChannelNum absurdo nao vira centenas de quadros
 
 
 def default_output_dir() -> Path:
@@ -361,9 +362,9 @@ class CameraSession(QObject):
 
     # --------------------------------------------------------------- ciclo
 
-    def start(self, host, port, path, user, password, profile, allow_empty=False):
-        """profile dvrip: path e o stream ("Main"/"Extra1"); allow_empty so
-        quando o usuario marcou "Câmera sem senha"."""
+    def start(self, host, port, path, user, password, profile, allow_empty=False, channel=0):
+        """profile dvrip: path e o stream ("Main"/"Extra1") e channel a lente;
+        allow_empty so quando o usuario marcou "Câmera sem senha"."""
         self.stop()
         self._gen += 1
         gen = self._gen
@@ -378,7 +379,7 @@ class CameraSession(QObject):
         if profile == PROFILE_DVRIP:
             self.client = DvripLiveClient(
                 host, port=port, stream=path or MAIN, password=password, user=user,
-                allow_empty=allow_empty, name=self.name, **callbacks,
+                allow_empty=allow_empty, name=self.name, channel=channel, **callbacks,
             )
         else:
             self.client = RtspClient(
@@ -549,6 +550,7 @@ class CameraTile(QFrame):
         self.rejected = None      # senha recusada nesta sessao (nao repetir)
         self.sub_failed = False   # substream deu 404: fica no principal
         self.raw_path = None      # caminho em uso (com {senha}, sem a senha)
+        self.waiting = None       # lente irma cujo primeiro login esta quadro espera
         self.video = VideoWidget()
         self.session = CameraSession(cam.label, self)
         self.session.frameAvailable.connect(self._on_frame)
@@ -1028,8 +1030,18 @@ class MainWindow(QWidget):
             self.expanded = tile
             self._select(tile)
         self._relayout()
+        # lentes da mesma conta: so a primeira tenta o login; as irmas esperam
+        # o video dela (senha errada = uma tentativa so, nao uma por lente)
+        leaders = {}
         for tile in self.tiles:
+            key = tile.cam.account()
+            leader = leaders.get(key) if key else None
+            if leader is not None and not tile.cam.auth_failed:
+                self._wait_for(tile, leader)
+                continue
             self._connect(tile)
+            if key and tile.session.started:
+                leaders.setdefault(key, tile)
         if self.selected is None and self.tiles:
             self._select(self.tiles[0])
         self._refresh_tools()
@@ -1064,7 +1076,8 @@ class MainWindow(QWidget):
             port = tile.cam.port if tile.cam.profile == PROFILE_DVRIP else None
             link = self.links[tile] = DvripLink(
                 tile.cam.host, tile.cam.user, password, tile.cam.label,
-                port=port, allow_empty=allow_empty)
+                port=port, allow_empty=allow_empty,
+                channel=tile.cam.channel if tile.cam.profile == PROFILE_DVRIP else 0)
             link.authFailed.connect(lambda kind, t=tile: self._on_dvrip_refused(t, kind))
             if tile.cam.dvrip_failed:
                 link.blocked = ("A câmera recusou o login DVRIP antes. "
@@ -1081,6 +1094,7 @@ class MainWindow(QWidget):
             tile.session.stop()
             tile.set_state(AUTH_FAILED, "A câmera bloqueou a conta; aguarde antes de tentar")
             self._after_state(tile)
+            self._block_siblings(tile)
         self._persist(tile)
 
     def _drop_link(self, tile):
@@ -1151,7 +1165,7 @@ class MainWindow(QWidget):
 
     # ----------------------------------------------------------------- grade
 
-    def _add_tile(self, cam, password="", adhoc=False):
+    def _add_tile(self, cam, password="", adhoc=False, index=None):
         tile = CameraTile(cam, password, adhoc)
         tile.session.stateChanged.connect(lambda g, k, m, t=tile: self._on_state(t, g, k, m))
         tile.session.message.connect(lambda m, t=tile: self._on_message(t, m))
@@ -1161,7 +1175,7 @@ class MainWindow(QWidget):
         tile.video.snapshotRequested.connect(lambda t=tile: self._snapshot(t))
         tile.video.recordRequested.connect(lambda t=tile: (self._select(t), self._toggle_rec()))
         tile.video.expandRequested.connect(lambda t=tile: self._toggle_expand(t))
-        self.tiles.append(tile)
+        self.tiles.insert(len(self.tiles) if index is None else index, tile)
         return tile
 
     def _visible_tiles(self):
@@ -1302,11 +1316,13 @@ class MainWindow(QWidget):
 
     def _connect(self, tile):
         cam = tile.cam
+        tile.waiting = None
         if cam.auth_failed:
             # recusada antes (talvez em outra execucao): nao gasta outra tentativa
             tile.session.stop()
             tile.set_state(AUTH_FAILED, "A câmera recusou a senha salva; informe a senha de novo")
             self._after_state(tile)
+            self._release_waiters(tile, connect=False)
             return
         password, allow_empty = self._credential(tile)
         if cam.profile in (PROFILE_RTSP, PROFILE_DVRIP) and not password and not allow_empty:
@@ -1315,17 +1331,19 @@ class MainWindow(QWidget):
             tile.session.stop()
             tile.set_state(NEED_PASSWORD, "Esta câmera exige senha")
             self._after_state(tile)
+            self._release_waiters(tile, connect=False)
             return
         tile.raw_path = self._wanted_path(tile)
         path = tile.raw_path if cam.profile == PROFILE_DVRIP else fill_password(tile.raw_path, password)
         tile.session.start(
             cam.host, cam.port, path, cam.user, password, cam.profile,
-            allow_empty=allow_empty,
+            allow_empty=allow_empty, channel=cam.channel,
         )
         tile.set_state(CONNECTING, f"Conectando a {cam.host}…")
         self._after_state(tile)
 
     def _disconnect(self, tile, msg="Desconectado"):
+        self._release_waiters(tile, connect=False)
         self._drop_link(tile)
         tile.session.stop()
         tile.video.clear()
@@ -1360,6 +1378,95 @@ class MainWindow(QWidget):
         if kind in STOP_KINDS:
             tile.session.stop()
         self._after_state(tile)
+        if kind == AUTH_FAILED:
+            self._block_siblings(tile)
+        elif kind in STOP_KINDS:
+            self._release_waiters(tile, connect=False)
+        elif kind == LIVE and dvrip:
+            self._release_waiters(tile, connect=True)
+            self._ensure_lenses(tile)
+
+    # --------------------------------------------------------------- lentes
+
+    def _siblings(self, tile):
+        """Outros quadros da mesma conta DVRIP (lentes da mesma camera)."""
+        key = tile.cam.account()
+        if key is None:
+            return []
+        return [t for t in self.tiles if t is not tile and t.cam.account() == key]
+
+    def _wait_for(self, tile, leader):
+        tile.session.stop()
+        tile.waiting = leader
+        tile.set_state(None, f"Aguardando o login de “{leader.cam.label}”")
+        self._after_state(tile)
+
+    def _release_waiters(self, leader, connect):
+        for tile in [t for t in self.tiles if t.waiting is leader]:
+            tile.waiting = None
+            if connect:
+                self._connect(tile)
+            else:
+                tile.set_state(None, f"“{leader.cam.label}” não conectou: conecte esta "
+                                     "lente quando ela estiver ao vivo")
+                self._after_state(tile)
+
+    def _block_siblings(self, tile):
+        """Senha recusada numa lente vale para todas: mesma conta, e cada
+        tentativa a mais conta para o bloqueio."""
+        for sib in self._siblings(tile):
+            sib.waiting = None
+            sib.cam.auth_failed = True
+            sib.cam.dvrip_failed = True
+            sib.rejected = self._credential(sib)[0]
+            self._drop_link(sib)
+            sib.session.stop()
+            sib.set_state(AUTH_FAILED, f"A câmera recusou a senha em “{tile.cam.label}”; "
+                                       "informe a senha de novo")
+            self._persist(sib)
+            self._after_state(sib)
+
+    def _ensure_lenses(self, tile):
+        """Camera com varios canais (ChannelNum): um quadro por lente, criado
+        uma vez so (cam.lenses lembra; lente excluida nao volta)."""
+        cam = tile.cam
+        client = tile.session.client
+        if tile.adhoc or cam.channel != 0 or client is None:
+            return
+        total = min(getattr(client, "channels", 1), MAX_LENSES)
+        if total <= max(cam.lenses, 1):
+            return
+        siblings = [s for s in self._siblings(tile) if not s.adhoc]
+        have = {s.cam.channel for s in siblings}
+        new = [Camera(name=f"{cam.label} · lente {ch + 1}", host=cam.host, port=cam.port,
+                      profile=cam.profile, user=cam.user, substream=cam.substream,
+                      no_password=cam.no_password, channel=ch)
+               for ch in range(max(cam.lenses, 1), total) if ch not in have]
+        cam.lenses = total
+        last = max([tile] + siblings, key=self.tiles.index)
+        try:
+            self.store.insert_after(last.cam.id, new)
+            self.store.upsert(cam)
+        except (OSError, ValueError) as e:
+            self.status.setText(f"Não consegui salvar a lista de câmeras: {e}")
+        # mesma credencial; no cofre so se a original esta la (lembrar senha)
+        if tile.password and not cam.no_password and vault.get(cam.id):
+            for lens in new:
+                vault.set(lens.id, tile.password)
+        index = self.tiles.index(last) + 1
+        lenses = [self._add_tile(lens, tile.password, index=index + i)
+                  for i, lens in enumerate(new)]
+        if not lenses:
+            return
+        self._relayout()
+        for lens in lenses:
+            if tile.kind == LIVE:
+                self._connect(lens)
+            else:
+                # a grade trocou o stream da original (novo login): as lentes
+                # esperam ela voltar, para nao disputar sessao com o login dela
+                self._wait_for(lens, tile)
+        self.status.setText(f"{cam.label}: {len(lenses) + 1} lentes, um quadro para cada")
 
     def _on_message(self, tile, msg):
         if tile is self.selected:
@@ -1497,6 +1604,8 @@ class MainWindow(QWidget):
             return
         if code != QDialog.Accepted:
             return
+        old = tile.cam
+        siblings = self._siblings(tile)
         self._drop_link(tile)
         tile.session.stop()
         tile.cam = dlg.result_cam
@@ -1504,6 +1613,26 @@ class MainWindow(QWidget):
         tile.sub_failed = False
         tile.adhoc = False  # salvar uma camera avulsa (--host) a torna salva
         self._apply_dialog(tile, dlg)
+        new = tile.cam
+        creds = (dlg.new_password is not None or new.account() != old.account()
+                 or new.no_password != old.no_password)
+        if creds and new.account() is not None:
+            # mesma conta nas lentes: a credencial nova vale para todas, e elas
+            # so tentam depois que esta for aceita
+            for sib in siblings:
+                self._drop_link(sib)
+                sib.session.stop()
+                sib.cam = replace(sib.cam, host=new.host, port=new.port, user=new.user,
+                                  no_password=new.no_password, auth_failed=new.auth_failed,
+                                  dvrip_failed=new.dvrip_failed)
+                sib.password = tile.password
+                sib.rejected = None
+                sib.sub_failed = False
+                self._persist(sib)
+                self._save_password(sib, dlg.remember)
+                self._wait_for(sib, tile)
+        elif new.account() != old.account():
+            self._release_waiters(tile, connect=False)  # virou outra conta
         self._relayout()
         self._connect(tile)
 
@@ -1513,12 +1642,15 @@ class MainWindow(QWidget):
             tile.rejected = None
         tile.adhoc = False
         self._persist(tile)
+        self._save_password(tile, dlg.remember)
+
+    def _save_password(self, tile, remember):
         if tile.cam.no_password:
             vault.delete(tile.cam.id)
-        elif dlg.remember and tile.password:
+        elif remember and tile.password:
             if not vault.set(tile.cam.id, tile.password):
                 self.status.setText("Cofre indisponível: a senha vale so nesta sessão")
-        elif not dlg.remember:
+        elif not remember:
             vault.delete(tile.cam.id)
 
     def _delete(self, tile, confirm=False):
@@ -1529,6 +1661,7 @@ class MainWindow(QWidget):
             )
             if ok != QMessageBox.Yes:
                 return
+        self._release_waiters(tile, connect=False)
         self._drop_link(tile)
         tile.session.stop()
         self.tiles.remove(tile)

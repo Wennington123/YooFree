@@ -53,11 +53,19 @@ class Fake:
                  files=None, stream=b"", chunk=7, alive=20, page_size=64, repeat_page=False, stall=False,
                  live_frames=None, live_refuse=(), live_drop_after=None, live_stall_after=None,
                  live_fps=50, login_script=None, claim_silent=False, live_mute=(),
-                 main_claim=None, main_start_reply=True):
+                 main_claim=None, main_start_reply=True, channels=1, max_sessions=None):
         # claim no socket autenticado (modo python-dvr): "ok", "refuse", "silent"
         # ou "mute" (aceita e nao manda midia). Padrao pela env FAKE_MAIN_CLAIM.
         self.main_claim = main_claim or os.environ.get("FAKE_MAIN_CLAIM", "ok")
         self.main_start_reply = main_start_reply
+        # camera multi-lente: ChannelNum no login; claim/start levam o canal
+        self.channels = channels
+        # limite de sessoes logadas ao mesmo tempo (alem dele: Ret 207)
+        self.max_sessions = max_sessions
+        self._logged = set()
+        self.busy_refusals = 0
+        self.monitor_channels = []
+        self.query_channels = []
         self.main_mode_starts = 0
         self._main_conns = set()
         self.live_mute = set(live_mute)
@@ -128,6 +136,8 @@ class Fake:
         except (OSError, ValueError, ConnectionError):
             pass
         finally:
+            with self.lock:
+                self._logged.discard(id(c))
             c.close()
 
     def _handle(self, c, msgid, body):
@@ -159,8 +169,19 @@ class Fake:
                 c.sendall(pkt(1000, {"Ret": m}))
                 return True
             ok = body.get("PassWord") == self.hash
+            if ok and self.max_sessions is not None:
+                with self.lock:
+                    full = len(self._logged) >= self.max_sessions
+                    if full:
+                        self.busy_refusals += 1
+                    else:
+                        self._logged.add(id(c))
+                if full:
+                    c.sendall(pkt(1000, {"Ret": 207}))
+                    return True
             c.sendall(pkt(1000, {"Ret": 100, "SessionID": "0x0000002A", "AliveInterval": self.alive,
-                                 "DeviceType ": "IPC", "ChannelNum": 1} if ok else {"Ret": 203}))
+                                 "DeviceType ": "IPC", "ChannelNum": self.channels}
+                          if ok else {"Ret": 203}))
             return True
         if msgid == 1006:
             self.keepalives += 1
@@ -176,6 +197,7 @@ class Fake:
         elif msgid == 1440:
             self.queries += 1
             q = body["OPFileQuery"]
+            self.query_channels.append(q.get("Channel"))
             if self.repeat_page:
                 items = self.files[: self.page_size]
             else:
@@ -186,7 +208,8 @@ class Fake:
                 c.sendall(pkt(1441, {"Ret": 100, "OPFileQuery": items}))
         elif msgid == 1413 and id(c) in self._main_conns:
             st = body["OPMonitor"]["Parameter"]["StreamType"]
-            self.claims.append((body["OPMonitor"]["Action"], st, body.get("SessionID"), "main"))
+            ch = body["OPMonitor"]["Parameter"].get("Channel", 0)
+            self.claims.append((body["OPMonitor"]["Action"], st, body.get("SessionID"), "main", ch))
             mc = self.main_claim
             if mc == "silent" or self.claim_silent:
                 return True
@@ -194,22 +217,27 @@ class Fake:
                 c.sendall(pkt(1414, {"Ret": 605}))
                 return True
             c.sendall(pkt(1414, {"Ret": 100}))
-            self._claimed[st] = c if mc == "ok" else None
+            self._claimed[(st, ch, id(c))] = c if mc == "ok" else None
         elif msgid == 1413:
             st = body["OPMonitor"]["Parameter"]["StreamType"]
-            self.claims.append((body["OPMonitor"]["Action"], st, body.get("SessionID"), "data"))
+            ch = body["OPMonitor"]["Parameter"].get("Channel", 0)
+            self.claims.append((body["OPMonitor"]["Action"], st, body.get("SessionID"), "data", ch))
             if self.claim_silent:
                 return True
             if st in self.live_refuse:
                 c.sendall(pkt(1414, {"Ret": 605}))
                 return True
-            self._claimed[st] = c
+            self._claimed[(st, ch)] = c
             c.sendall(pkt(1414, {"Ret": 100}))
         elif msgid == 1410:
             op = body["OPMonitor"]
             st = op["Parameter"]["StreamType"]
+            ch = op["Parameter"].get("Channel", 0)
             self.monitor.append((op["Action"], st))
-            main = self._claimed.get(st) is c
+            self.monitor_channels.append((op["Action"], ch))
+            # claim no proprio socket (modo main) ou no de dados (st, canal)
+            key = (st, ch, id(c)) if (st, ch, id(c)) in self._claimed else (st, ch)
+            main = self._claimed.get(key) is c
             if main and op["Action"] == "Start":
                 self.main_mode_starts += 1
             if op["Action"] == "Start" and st in self.live_refuse:
@@ -217,11 +245,11 @@ class Fake:
                 return True
             if self.main_start_reply == "refuse" and main and op["Action"] == "Start":
                 c.sendall(pkt(1411, {"Ret": 605}))
-                self._claimed.pop(st, None)
+                self._claimed.pop(key, None)
                 return True
             if not (main and self.main_start_reply is False):
                 c.sendall(pkt(1411, {"Ret": 100}))
-            dc = self._claimed.pop(st, None) if op["Action"] == "Start" else None
+            dc = self._claimed.pop(key, None) if op["Action"] == "Start" else None
             if dc is not None and st not in self.live_mute:
                 threading.Thread(target=self._send_live, args=(dc,), daemon=True).start()
         elif msgid == 1424:
