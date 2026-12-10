@@ -24,6 +24,11 @@ UA = "LibVLC/2.2.6 (LIVE555 Streaming Media v2016.02.22)"
 RTP_CLOCK = 90_000
 KEEP_ALIVE_SECS = 10
 MAX_RECONNECTS = 5
+STALL_SECS = 10  # sem video por esse tempo = reconecta
+
+
+class AuthError(Exception):
+    """Senha recusada: nao adianta reconectar (e reenviar a senha)."""
 
 
 def _md5(text):
@@ -117,6 +122,9 @@ class RtspClient:
                 if not self._running:
                     break
                 self.on_state("Conexão caiu")
+            except AuthError as e:
+                self.on_state(str(e))
+                break
             except Exception as e:  # noqa: BLE001
                 if not self._running:
                     break
@@ -152,6 +160,8 @@ class RtspClient:
         self._input = s.makefile("rb", buffering=0)
         self._output = s.makefile("wb", buffering=0)
         self._session = ""
+        self._auth_challenge = None  # nonce vale so para esta conexao
+        self._auth_nc = 0
         self._first_ts = None
         self._depack = HevcDepacketizer()
 
@@ -234,15 +244,19 @@ class RtspClient:
                 self.on_state("Senha aceita — autenticando (Digest)")
                 self._send(line, headers)
                 resp = self._read_header()
+        if " 401 " in resp:
+            raise AuthError("Senha incorreta" if self.password else "A câmera pede senha")
         return resp
 
     def _stream_loop(self):
         s = self._sock
         s.settimeout(1.0)
         pending = b""
-        last_alive = time.time()
+        last_alive = last_video = time.time()
 
         while self._running:
+            if time.time() - last_video > STALL_SECS:
+                raise RuntimeError(f"sem vídeo há {STALL_SECS}s")
             # o ping vai mesmo com video chegando: a camera expira a sessao
             if time.time() - last_alive >= KEEP_ALIVE_SECS:
                 self._keep_alive()
@@ -264,8 +278,8 @@ class RtspClient:
                     length = (data[off + 2] << 8) | data[off + 3]
                     if off + 4 + length > n:
                         break
-                    if data[off + 1] == 0:
-                        self._handle_rtp(data[off + 4:off + 4 + length])
+                    if data[off + 1] == 0 and self._handle_rtp(data[off + 4:off + 4 + length]):
+                        last_video = time.time()
                     off += 4 + length
                 else:
                     # resposta RTSP textual (ex.: do PLAY/keepalive) — pula o cabecalho
@@ -303,6 +317,7 @@ class RtspClient:
         delta = (au.rtp_ts - self._first_ts) & 0xFFFFFFFF
         pts_us = delta * 1_000_000 // RTP_CLOCK
         self.on_access_unit(au.nals, pts_us)
+        return True
 
     def _keep_alive(self):
         try:
