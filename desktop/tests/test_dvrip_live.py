@@ -131,6 +131,22 @@ class LiveTests(unittest.TestCase):
             self.assertNotIn(RECONNECTING, r.states, mode)
             f.close()
 
+    def test_unexpected_error_stops_with_fatal(self):
+        f = Fake(password=PW, live_frames=H264)
+        orig = DvripLiveClient._attempt
+
+        def boom(self):
+            raise ValueError("bug")
+
+        DvripLiveClient._attempt = boom
+        try:
+            r = Run(f)
+            self.assertTrue(wait_until(lambda: not r.c.alive))
+        finally:
+            DvripLiveClient._attempt = orig
+        self.assertEqual(r.states, [FATAL])
+        f.close()
+
     def test_closed_port_retries_without_login(self):
         port = closed_port()
         f = Fake(password=PW)

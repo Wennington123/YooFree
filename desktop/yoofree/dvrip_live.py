@@ -232,6 +232,11 @@ class DvripLiveClient:
                 if not self._running:
                     break
                 reason = net_reason(e) if isinstance(e, OSError) else str(e)
+            except Exception as e:  # noqa: BLE001
+                # falha inesperada: para (a UI volta a Conectar) em vez de
+                # repetir um login sem saber o que a camera recebeu
+                self._emit(FATAL, f"Erro inesperado no DVRIP: {type(e).__name__}")
+                break
             finally:
                 self._teardown()
             if not self._running:
