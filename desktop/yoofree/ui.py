@@ -5,10 +5,12 @@ import math
 import sys
 import threading
 import time
+import uuid
 from dataclasses import replace
 from pathlib import Path
 
 from PySide6.QtCore import (
+    QMimeData,
     QRect,
     QObject,
     QPointF,
@@ -20,6 +22,7 @@ from PySide6.QtCore import (
 )
 from PySide6.QtGui import (
     QColor,
+    QDrag,
     QFont,
     QIcon,
     QKeySequence,
@@ -39,7 +42,8 @@ from PySide6.QtWidgets import (
     QLabel,
     QLayout,
     QLineEdit,
-    QListWidget,
+    QTreeWidget,
+    QTreeWidgetItem,
     QMenu,
     QMessageBox,
     QPushButton,
@@ -50,7 +54,7 @@ from PySide6.QtWidgets import (
 )
 
 from . import vault
-from .cameras import Camera, CameraStore
+from .cameras import Camera, CameraStore, load_view, save_view
 from .hevc import HevcDepacketizer
 from .muxer import Mp4Muxer
 from .dvrip import ACCOUNT_LOCKED, DEFAULT_PORT as DVRIP_PORT, PROFILE_DVRIP
@@ -114,10 +118,10 @@ QLabel#alert {
 }
 QFrame#tile { background: #000000; border: 1px solid #1B222C; }
 QFrame#tile[selected="true"] { border: 2px solid #7C6CF0; }
-QFrame#bar QListWidget { border: 0; outline: 0; }
-QListWidget::item { padding: 8px 4px; border-radius: 6px; }
-QListWidget::item:hover { background: #1F2833; }
-QListWidget::item:selected { background: #2A3543; color: #FFFFFF; }
+QFrame#bar QTreeWidget { border: 0; outline: 0; background: transparent; }
+QTreeWidget::item { padding: 6px 2px; }
+QTreeWidget::item:hover { background: #1F2833; }
+QTreeWidget::item:selected { background: #2A3543; color: #FFFFFF; }
 QPushButton#slot { background: #0B0E12; color: #3A485A; border: 1px solid #161C24; font-size: 22px; }
 QPushButton#slot:hover { border-color: #7C6CF0; color: #E7EAF0; }
 QFrame#bar QPushButton:checked { background: #7C6CF0; color: #FFFFFF; }
@@ -159,6 +163,8 @@ BADGES = {
 AUTH_KINDS = (NEED_PASSWORD, AUTH_FAILED)
 SIDEBAR_OPEN, SIDEBAR_CLOSED = 230, 56
 LAYOUTS = (1, 4, 9, 16)
+CAMERA_MIME = "application/x-yoofree-camera"  # arrastar quadro: leva o id
+MAX_LENSES = 8  # ChannelNum absurdo nao vira centenas de quadros
 
 
 def default_output_dir() -> Path:
@@ -189,6 +195,32 @@ def _repolish(widget):
     widget.style().polish(widget)
 
 
+class CameraList(QTreeWidget):
+    """Lista lateral: cameras com varias lentes viram um grupo. Arrastar muda
+    a ordem; quem decide o resultado e a janela (a arvore nao move sozinha)."""
+
+    dropped = Signal(str, str, bool)  # id arrastado, id alvo, soltou depois
+
+    def __init__(self):
+        super().__init__()
+        self.setHeaderHidden(True)
+        self.setDragDropMode(QTreeWidget.InternalMove)
+        self.setExpandsOnDoubleClick(False)
+
+    def dropEvent(self, event):  # noqa: N802
+        source = self.currentItem()
+        pos = event.position().toPoint()
+        target = self.itemAt(pos)
+        # a arvore nao mexe nos itens: a lista e refeita a partir dos quadros
+        event.setDropAction(Qt.IgnoreAction)
+        event.accept()
+        if source is None or target is None or source is target:
+            return
+        after = pos.y() > self.visualItemRect(target).center().y()
+        args = (source.data(0, Qt.UserRole), target.data(0, Qt.UserRole), after)
+        QTimer.singleShot(0, lambda: self.dropped.emit(*args))
+
+
 class VideoWidget(QWidget):
     """Mostra o frame com fit + zoom + rotacao, e o selo da camera por cima."""
 
@@ -198,10 +230,14 @@ class VideoWidget(QWidget):
     snapshotRequested = Signal()
     recordRequested = Signal()
     expandRequested = Signal()
+    dragRequested = Signal()
+    cameraDropped = Signal(str)  # id da camera solta sobre este quadro
 
     def __init__(self):
         super().__init__()
         self._image = None
+        self._press = None
+        self.setAcceptDrops(True)
         self.actions_bar = QWidget(self)
         self.actions_bar.setStyleSheet("background: transparent;")
         row = QHBoxLayout(self.actions_bar)
@@ -260,7 +296,27 @@ class VideoWidget(QWidget):
 
     def mousePressEvent(self, event):  # noqa: N802
         if event.button() == Qt.LeftButton:
+            self._press = event.position().toPoint()
             self.clicked.emit()
+
+    def mouseMoveEvent(self, event):  # noqa: N802
+        if self._press is None or not event.buttons() & Qt.LeftButton:
+            return
+        if (event.position().toPoint() - self._press).manhattanLength() >= QApplication.startDragDistance():
+            self._press = None
+            self.dragRequested.emit()
+
+    def mouseReleaseEvent(self, event):  # noqa: N802
+        self._press = None
+
+    def dragEnterEvent(self, event):  # noqa: N802
+        if event.mimeData().hasFormat(CAMERA_MIME):
+            event.acceptProposedAction()
+
+    def dropEvent(self, event):  # noqa: N802
+        if event.mimeData().hasFormat(CAMERA_MIME):
+            event.acceptProposedAction()
+            self.cameraDropped.emit(bytes(event.mimeData().data(CAMERA_MIME)).decode())
 
     def mouseDoubleClickEvent(self, event):  # noqa: N802
         if event.button() == Qt.LeftButton:
@@ -361,9 +417,9 @@ class CameraSession(QObject):
 
     # --------------------------------------------------------------- ciclo
 
-    def start(self, host, port, path, user, password, profile, allow_empty=False):
-        """profile dvrip: path e o stream ("Main"/"Extra1"); allow_empty so
-        quando o usuario marcou "Câmera sem senha"."""
+    def start(self, host, port, path, user, password, profile, allow_empty=False, channel=0):
+        """profile dvrip: path e o stream ("Main"/"Extra1") e channel a lente;
+        allow_empty so quando o usuario marcou "Câmera sem senha"."""
         self.stop()
         self._gen += 1
         gen = self._gen
@@ -378,7 +434,7 @@ class CameraSession(QObject):
         if profile == PROFILE_DVRIP:
             self.client = DvripLiveClient(
                 host, port=port, stream=path or MAIN, password=password, user=user,
-                allow_empty=allow_empty, name=self.name, **callbacks,
+                allow_empty=allow_empty, name=self.name, channel=channel, **callbacks,
             )
         else:
             self.client = RtspClient(
@@ -538,6 +594,8 @@ class CameraSession(QObject):
 class CameraTile(QFrame):
     """Quadro da grade: video + estado de uma camera."""
 
+    firstFrame = Signal(object)  # primeiro quadro inteiro enquanto split == ""
+
     def __init__(self, cam, password="", adhoc=False):
         super().__init__()
         self.setObjectName("tile")
@@ -549,6 +607,8 @@ class CameraTile(QFrame):
         self.rejected = None      # senha recusada nesta sessao (nao repetir)
         self.sub_failed = False   # substream deu 404: fica no principal
         self.raw_path = None      # caminho em uso (com {senha}, sem a senha)
+        self.waiting = None       # lente irma cujo primeiro login esta quadro espera
+        self.shape_checked = False
         self.video = VideoWidget()
         self.session = CameraSession(cam.label, self)
         self.session.frameAvailable.connect(self._on_frame)
@@ -573,8 +633,18 @@ class CameraTile(QFrame):
 
     def _on_frame(self):
         img = self.session.take_frame()
-        if img is not None:
-            self.video.set_image(img)
+        if img is None:
+            return
+        dvrip = self.cam.profile == PROFILE_DVRIP
+        if dvrip and self.cam.split == "" and not self.shape_checked:
+            self.shape_checked = True
+            self.firstFrame.emit(img)  # pode decidir o split antes do recorte abaixo
+        if dvrip and self.cam.split in ("top", "bottom"):
+            # so o que aparece (e a foto); a gravacao segue com o video inteiro
+            w, h = img.width(), img.height()
+            top = self.cam.split == "top"
+            img = img.copy(0, 0 if top else h // 2, w, h // 2 if top else h - h // 2)
+        self.video.set_image(img)
 
 
 class CameraDialog(QDialog):
@@ -846,7 +916,10 @@ class MainWindow(QWidget):
         self.slots = []
         self.links = {}
         self._old_links = []
-        self.layout_n = 4
+        view = load_view(self.store.dir)
+        self.layout_n = view.get("layout") if view.get("layout") in LAYOUTS else 4
+        self.collapsed = set(view.get("collapsed") or [])
+        self._sidebar_shape, self._items = None, {}
         self.page = 0
         self.selected = None
         self.expanded = None
@@ -863,18 +936,19 @@ class MainWindow(QWidget):
         self.btn_side.clicked.connect(self._toggle_sidebar)
         side_top.addWidget(self.side_title, 1)
         side_top.addWidget(self.btn_side)
-        self.cam_list = QListWidget()
+        self.cam_list = CameraList()
+        self.cam_list.dropped.connect(self._list_drop)
+        self.cam_list.itemExpanded.connect(lambda item: self._group_toggled(item, False))
+        self.cam_list.itemCollapsed.connect(lambda item: self._group_toggled(item, True))
         self.cam_list.setIconSize(QSize(12, 12))
         self.cam_list.setHorizontalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
         self.cam_list.setContextMenuPolicy(Qt.CustomContextMenu)
         self.cam_list.itemClicked.connect(self._list_clicked)
-        self.cam_list.itemDoubleClicked.connect(
-            lambda item: self._toggle_expand(self.tiles[self.cam_list.row(item)])
-        )
+        self.cam_list.itemDoubleClicked.connect(self._list_double_clicked)
         self.cam_list.customContextMenuRequested.connect(self._list_menu)
         side.addLayout(side_top)
         side.addWidget(self.cam_list, 1)
-        self.sidebar_open = True
+        self.sidebar_open = view.get("sidebar_open") is not False
 
         self.btn_back = self._tool("back", "Voltar à grade (Esc)", lambda: self._expand(None))
         self.layout_buttons = {}
@@ -1028,8 +1102,18 @@ class MainWindow(QWidget):
             self.expanded = tile
             self._select(tile)
         self._relayout()
+        # lentes da mesma conta: so a primeira tenta o login; as irmas esperam
+        # o video dela (senha errada = uma tentativa so, nao uma por lente)
+        leaders = {}
         for tile in self.tiles:
+            key = tile.cam.account()
+            leader = leaders.get(key) if key else None
+            if leader is not None and not tile.cam.auth_failed:
+                self._wait_for(tile, leader)
+                continue
             self._connect(tile)
+            if key and tile.session.started:
+                leaders.setdefault(key, tile)
         if self.selected is None and self.tiles:
             self._select(self.tiles[0])
         self._refresh_tools()
@@ -1064,7 +1148,8 @@ class MainWindow(QWidget):
             port = tile.cam.port if tile.cam.profile == PROFILE_DVRIP else None
             link = self.links[tile] = DvripLink(
                 tile.cam.host, tile.cam.user, password, tile.cam.label,
-                port=port, allow_empty=allow_empty)
+                port=port, allow_empty=allow_empty,
+                channel=tile.cam.channel if tile.cam.profile == PROFILE_DVRIP else 0)
             link.authFailed.connect(lambda kind, t=tile: self._on_dvrip_refused(t, kind))
             if tile.cam.dvrip_failed:
                 link.blocked = ("A câmera recusou o login DVRIP antes. "
@@ -1081,6 +1166,7 @@ class MainWindow(QWidget):
             tile.session.stop()
             tile.set_state(AUTH_FAILED, "A câmera bloqueou a conta; aguarde antes de tentar")
             self._after_state(tile)
+            self._block_siblings(tile)
         self._persist(tile)
 
     def _drop_link(self, tile):
@@ -1109,6 +1195,7 @@ class MainWindow(QWidget):
 
     def _toggle_sidebar(self):
         self.sidebar_open = not self.sidebar_open
+        self._save_view()
         self._apply_sidebar()
 
     def _apply_sidebar(self):
@@ -1119,21 +1206,83 @@ class MainWindow(QWidget):
         self.btn_side.setToolTip(("Recolher" if is_open else "Expandir") + " lista (Ctrl+B)")
         self._refresh_sidebar()
 
+    def _groups(self):
+        """Quadros por camera fisica (mesma conta DVRIP), na ordem da grade."""
+        groups = {}
+        for tile in self.tiles:
+            groups.setdefault(tile.cam.account() or tile.cam.id, []).append(tile)
+        return list(groups.values())
+
+    @staticmethod
+    def _primary(group):
+        return min(group, key=lambda t: (t.cam.channel, t.cam.split == "bottom"))
+
+    def _child_label(self, tile, group):
+        primary = self._primary(group)
+        if tile is primary:
+            return "superior" if tile.cam.split == "top" else "lente 1"
+        prefix = primary.cam.label + " · "
+        label = tile.cam.label
+        return label[len(prefix):] if label.startswith(prefix) else label
+
     def _refresh_sidebar(self):
-        while self.cam_list.count() < len(self.tiles):
-            self.cam_list.addItem("")
-        while self.cam_list.count() > len(self.tiles):
-            self.cam_list.takeItem(self.cam_list.count() - 1)
-        for i, tile in enumerate(self.tiles):
-            item = self.cam_list.item(i)
-            state, color = BADGES.get(tile.kind, BADGES[None])
-            item.setIcon(_dot_icon(color))
-            item.setText(f"{tile.cam.label}\n{state}" if self.sidebar_open else "")
-            item.setToolTip(f"{tile.cam.label} — {state}")
-            item.setSelected(tile is self.selected)
+        groups = self._groups()
+        shape = [[t.cam.id for t in g] for g in groups]
+        tree = self.cam_list
+        tree.blockSignals(True)
+        if shape != self._sidebar_shape:
+            self._sidebar_shape = shape
+            tree.clear()
+            self._items = {}
+            for group in groups:
+                if len(group) == 1:
+                    item = QTreeWidgetItem(tree)
+                    item.setData(0, Qt.UserRole, group[0].cam.id)
+                    self._items[group[0].cam.id] = item
+                    continue
+                key = self._primary(group).cam.id
+                head = QTreeWidgetItem(tree)
+                head.setData(0, Qt.UserRole, "grupo:" + key)
+                for tile in group:
+                    item = QTreeWidgetItem(head)
+                    item.setData(0, Qt.UserRole, tile.cam.id)
+                    self._items[tile.cam.id] = item
+                head.setExpanded(key not in self.collapsed)
+        tree.setIndentation(14 if self.sidebar_open else 8)
+        for i, group in enumerate(groups):
+            if len(group) > 1:
+                head = tree.topLevelItem(i)
+                name = self._primary(group).cam.label
+                live = sum(t.kind == LIVE for t in group)
+                head.setText(0, f"{name}\n{live}/{len(group)} ao vivo" if self.sidebar_open else "")
+                head.setToolTip(0, f"{name} — {len(group)} imagens")
+            for tile in group:
+                item = self._items[tile.cam.id]
+                state, color = BADGES.get(tile.kind, BADGES[None])
+                name = tile.cam.label if len(group) == 1 else self._child_label(tile, group)
+                item.setIcon(0, _dot_icon(color))
+                item.setText(0, f"{name}\n{state}" if self.sidebar_open else "")
+                item.setToolTip(0, f"{tile.cam.label} — {state}")
+                item.setSelected(tile is self.selected)
+        tree.blockSignals(False)
+
+    def _group_toggled(self, item, collapsed):
+        key = str(item.data(0, Qt.UserRole)).partition(":")[2]
+        if collapsed:
+            self.collapsed.add(key)
+        else:
+            self.collapsed.discard(key)
+        self._save_view()
+
+    def _tile_by_id(self, cam_id):
+        """Aceita tambem "grupo:<id>" (cabecalho da lista)."""
+        cam_id = str(cam_id).rpartition(":")[2]
+        return next((t for t in self.tiles if t.cam.id == cam_id), None)
 
     def _list_clicked(self, item):
-        tile = self.tiles[self.cam_list.row(item)]
+        tile = self._tile_by_id(item.data(0, Qt.UserRole))
+        if tile is None:
+            return
         self._select(tile)
         if self.expanded is not None:
             self._expand(tile)
@@ -1141,17 +1290,84 @@ class MainWindow(QWidget):
             self.page = self.tiles.index(tile) // self.layout_n
             self._relayout()
 
+    def _list_double_clicked(self, item):
+        if item.childCount():
+            item.setExpanded(not item.isExpanded())
+            return
+        tile = self._tile_by_id(item.data(0, Qt.UserRole))
+        if tile is not None:
+            self._toggle_expand(tile)
+
     def _list_menu(self, pos):
         item = self.cam_list.itemAt(pos)
         if item is None:
             return
-        tile = self.tiles[self.cam_list.row(item)]
+        tile = self._tile_by_id(item.data(0, Qt.UserRole))
+        if tile is None:
+            return
         self._select(tile)
         self._tile_menu(tile, self.cam_list.mapToGlobal(pos))
 
+    # ----------------------------------------------------------------- ordem
+
+    def _list_drop(self, source_id, target_id, after):
+        """Dentro do grupo troca a ordem das lentes; fora dele move a camera
+        inteira (as lentes vao juntas)."""
+        source, target = self._tile_by_id(source_id), self._tile_by_id(target_id)
+        if source is None or target is None:
+            return
+        groups = self._groups()
+        mine = next(g for g in groups if source in g)
+        theirs = next(g for g in groups if target in g)
+        child = len(mine) > 1 and not str(source_id).startswith("grupo:")
+        if mine is theirs:
+            if not child or str(target_id).startswith("grupo:") or source is target:
+                return
+            members = [t for t in mine if t is not source]
+            members.insert(members.index(target) + after, source)
+            # so as posicoes desta camera mudam; o resto da grade fica igual
+            queue = iter(members)
+            self._set_order([next(queue) if t in mine else t for t in self.tiles])
+        elif not child:
+            groups.remove(mine)
+            groups.insert(groups.index(theirs) + after, mine)
+            self._set_order([t for g in groups for t in g])
+
+    def _move_tile(self, cam_id, target):
+        """Quadro solto sobre outro: assume a posicao dele."""
+        tile = self._tile_by_id(cam_id)
+        if tile is None or tile is target:
+            return
+        order = list(self.tiles)
+        index = order.index(target)
+        order.remove(tile)
+        order.insert(index, tile)
+        self._set_order(order)
+
+    def _set_order(self, order):
+        """Uma ordem so: lista lateral, grade, paginas e cameras.json."""
+        if order != self.tiles:
+            self.tiles = order
+            try:
+                self.store.reorder([t.cam.id for t in order])
+            except (OSError, ValueError) as e:
+                self.status.setText(f"Não consegui salvar a ordem: {e}")
+            self._relayout()
+        self._refresh_sidebar()
+
+    def _drag_tile(self, tile):
+        if self.expanded is not None or len(self.tiles) < 2:
+            return
+        mime = QMimeData()
+        mime.setData(CAMERA_MIME, tile.cam.id.encode())
+        drag = QDrag(tile.video)
+        drag.setMimeData(mime)
+        drag.setPixmap(tile.grab().scaledToWidth(180, Qt.SmoothTransformation))
+        drag.exec(Qt.MoveAction)
+
     # ----------------------------------------------------------------- grade
 
-    def _add_tile(self, cam, password="", adhoc=False):
+    def _add_tile(self, cam, password="", adhoc=False, index=None):
         tile = CameraTile(cam, password, adhoc)
         tile.session.stateChanged.connect(lambda g, k, m, t=tile: self._on_state(t, g, k, m))
         tile.session.message.connect(lambda m, t=tile: self._on_message(t, m))
@@ -1161,7 +1377,10 @@ class MainWindow(QWidget):
         tile.video.snapshotRequested.connect(lambda t=tile: self._snapshot(t))
         tile.video.recordRequested.connect(lambda t=tile: (self._select(t), self._toggle_rec()))
         tile.video.expandRequested.connect(lambda t=tile: self._toggle_expand(t))
-        self.tiles.append(tile)
+        tile.video.dragRequested.connect(lambda t=tile: self._drag_tile(t))
+        tile.video.cameraDropped.connect(lambda i, t=tile: self._move_tile(i, t))
+        tile.firstFrame.connect(lambda img, t=tile: self._on_first_frame(t, img))
+        self.tiles.insert(len(self.tiles) if index is None else index, tile)
         return tile
 
     def _visible_tiles(self):
@@ -1173,8 +1392,16 @@ class MainWindow(QWidget):
     def _page_count(self):
         return max(1, math.ceil(len(self.tiles) / self.layout_n))
 
+    def _save_view(self):
+        try:
+            save_view(self.store.dir, {"layout": self.layout_n, "sidebar_open": self.sidebar_open,
+                                       "collapsed": sorted(self.collapsed)})
+        except OSError:
+            pass  # preferencia de tela: perder nao quebra nada
+
     def _set_layout(self, n):
         self.layout_n = n
+        self._save_view()
         self.expanded = None
         index = self.tiles.index(self.selected) if self.selected in self.tiles else 0
         self.page = index // n
@@ -1302,11 +1529,13 @@ class MainWindow(QWidget):
 
     def _connect(self, tile):
         cam = tile.cam
+        tile.waiting = None
         if cam.auth_failed:
             # recusada antes (talvez em outra execucao): nao gasta outra tentativa
             tile.session.stop()
             tile.set_state(AUTH_FAILED, "A câmera recusou a senha salva; informe a senha de novo")
             self._after_state(tile)
+            self._release_waiters(tile, connect=False)
             return
         password, allow_empty = self._credential(tile)
         if cam.profile in (PROFILE_RTSP, PROFILE_DVRIP) and not password and not allow_empty:
@@ -1315,17 +1544,19 @@ class MainWindow(QWidget):
             tile.session.stop()
             tile.set_state(NEED_PASSWORD, "Esta câmera exige senha")
             self._after_state(tile)
+            self._release_waiters(tile, connect=False)
             return
         tile.raw_path = self._wanted_path(tile)
         path = tile.raw_path if cam.profile == PROFILE_DVRIP else fill_password(tile.raw_path, password)
         tile.session.start(
             cam.host, cam.port, path, cam.user, password, cam.profile,
-            allow_empty=allow_empty,
+            allow_empty=allow_empty, channel=cam.channel,
         )
         tile.set_state(CONNECTING, f"Conectando a {cam.host}…")
         self._after_state(tile)
 
     def _disconnect(self, tile, msg="Desconectado"):
+        self._release_waiters(tile, connect=False)
         self._drop_link(tile)
         tile.session.stop()
         tile.video.clear()
@@ -1360,6 +1591,130 @@ class MainWindow(QWidget):
         if kind in STOP_KINDS:
             tile.session.stop()
         self._after_state(tile)
+        if kind == AUTH_FAILED:
+            self._block_siblings(tile)
+        elif kind in STOP_KINDS:
+            self._release_waiters(tile, connect=False)
+        elif kind == LIVE and dvrip:
+            self._release_waiters(tile, connect=True)
+            self._ensure_lenses(tile)
+
+    # --------------------------------------------------------------- lentes
+
+    def _siblings(self, tile):
+        """Outros quadros da mesma conta DVRIP (lentes da mesma camera)."""
+        key = tile.cam.account()
+        if key is None:
+            return []
+        return [t for t in self.tiles if t is not tile and t.cam.account() == key]
+
+    def _wait_for(self, tile, leader):
+        tile.session.stop()
+        tile.waiting = leader
+        tile.set_state(None, f"Aguardando o login de “{leader.cam.label}”")
+        self._after_state(tile)
+
+    def _release_waiters(self, leader, connect):
+        for tile in [t for t in self.tiles if t.waiting is leader]:
+            tile.waiting = None
+            if connect:
+                self._connect(tile)
+            else:
+                tile.set_state(None, f"“{leader.cam.label}” não conectou: conecte esta "
+                                     "lente quando ela estiver ao vivo")
+                self._after_state(tile)
+
+    def _block_siblings(self, tile):
+        """Senha recusada numa lente vale para todas: mesma conta, e cada
+        tentativa a mais conta para o bloqueio."""
+        for sib in self._siblings(tile):
+            sib.waiting = None
+            sib.cam.auth_failed = True
+            sib.cam.dvrip_failed = True
+            sib.rejected = self._credential(sib)[0]
+            self._drop_link(sib)
+            sib.session.stop()
+            sib.set_state(AUTH_FAILED, f"A câmera recusou a senha em “{tile.cam.label}”; "
+                                       "informe a senha de novo")
+            self._persist(sib)
+            self._after_state(sib)
+
+    def _ensure_lenses(self, tile):
+        """Camera com varios canais (ChannelNum): um quadro por lente, criado
+        uma vez so (cam.lenses lembra; lente excluida nao volta)."""
+        cam = tile.cam
+        client = tile.session.client
+        if tile.adhoc or cam.channel != 0 or cam.split == "bottom" or client is None:
+            return
+        total = min(getattr(client, "channels", 1), MAX_LENSES)
+        if total <= max(cam.lenses, 1):
+            return
+        siblings = [s for s in self._siblings(tile) if not s.adhoc]
+        have = {s.cam.channel for s in siblings}
+        new = [Camera(name=f"{cam.label} · lente {ch + 1}", host=cam.host, port=cam.port,
+                      profile=cam.profile, user=cam.user, substream=cam.substream,
+                      no_password=cam.no_password, channel=ch)
+               for ch in range(max(cam.lenses, 1), total) if ch not in have]
+        cam.lenses = total
+        last = max([tile] + siblings, key=self.tiles.index)
+        if self._add_siblings(tile, new, last):
+            self.status.setText(f"{cam.label}: {len(new) + 1} lentes, um quadro para cada")
+
+    def _add_siblings(self, tile, new, after):
+        """Quadros novos da conta de tile, logo depois de after. Salva tile junto."""
+        cam = tile.cam
+        try:
+            self.store.insert_after(after.cam.id, new)
+            self.store.upsert(cam)
+        except (OSError, ValueError) as e:
+            self.status.setText(f"Não consegui salvar a lista de câmeras: {e}")
+        # mesma credencial; no cofre so se a original esta la (lembrar senha)
+        if tile.password and not cam.no_password and vault.get(cam.id):
+            for c in new:
+                vault.set(c.id, tile.password)
+        index = self.tiles.index(after) + 1
+        tiles = [self._add_tile(c, tile.password, index=index + i) for i, c in enumerate(new)]
+        if not tiles:
+            return False
+        self._relayout()
+        for t in tiles:
+            if tile.kind == LIVE:
+                self._connect(t)
+            else:
+                # a grade trocou o stream da original (novo login): os novos
+                # esperam ela voltar, para nao disputar sessao com o login dela
+                self._wait_for(t, tile)
+        return True
+
+    # ------------------------------------------------- duas imagens num video
+
+    def _on_first_frame(self, tile, img):
+        # quadro mais alto que largo: duas lentes empilhadas num canal so
+        if img.height() > img.width() and tile in self.tiles and not tile.adhoc:
+            self._split(tile)
+
+    def _twin(self, tile):
+        other = {"top": "bottom", "bottom": "top"}.get(tile.cam.split)
+        return next((s for s in self._siblings(tile) if other
+                     and s.cam.channel == tile.cam.channel and s.cam.split == other), None)
+
+    def _split(self, tile):
+        """A original fica com a metade de cima; um quadro novo (mesma conta e
+        canal) mostra a de baixo."""
+        cam = tile.cam
+        cam.split = "top"  # antes de salvar: falha no save nao redivide
+        twin = replace(cam, id=uuid.uuid4().hex, name=f"{cam.label} · inferior", split="bottom")
+        self._add_siblings(tile, [twin], tile)
+        tile.refresh()
+
+    def _join(self, tile):
+        """Volta a um quadro so (fica o de cima) e nao redivide sozinho."""
+        twin = self._twin(tile)
+        keep, drop = (twin, tile) if twin is not None and tile.cam.split == "bottom" else (tile, twin)
+        keep.cam.split = "off"
+        if drop is not None:
+            self._delete(drop)
+        self._persist(keep)
 
     def _on_message(self, tile, msg):
         if tile is self.selected:
@@ -1450,6 +1805,11 @@ class MainWindow(QWidget):
         menu.addAction("Editar…", self._edit_selected)
         menu.addAction("Voltar à grade" if self.expanded is tile else "Ampliar",
                        lambda: self._toggle_expand(tile))
+        if tile.cam.profile == PROFILE_DVRIP and not tile.adhoc:
+            if tile.cam.split in ("top", "bottom"):
+                menu.addAction("Juntar as duas imagens", lambda: self._join(tile))
+            else:
+                menu.addAction("Separar as duas imagens", lambda: self._split(tile))
         menu.addSeparator()
         menu.addAction("Excluir…", lambda: self._delete(tile, confirm=True))
         menu.exec(pos)
@@ -1497,6 +1857,8 @@ class MainWindow(QWidget):
             return
         if code != QDialog.Accepted:
             return
+        old = tile.cam
+        siblings = self._siblings(tile)
         self._drop_link(tile)
         tile.session.stop()
         tile.cam = dlg.result_cam
@@ -1504,6 +1866,26 @@ class MainWindow(QWidget):
         tile.sub_failed = False
         tile.adhoc = False  # salvar uma camera avulsa (--host) a torna salva
         self._apply_dialog(tile, dlg)
+        new = tile.cam
+        creds = (dlg.new_password is not None or new.account() != old.account()
+                 or new.no_password != old.no_password)
+        if creds and new.account() is not None:
+            # mesma conta nas lentes: a credencial nova vale para todas, e elas
+            # so tentam depois que esta for aceita
+            for sib in siblings:
+                self._drop_link(sib)
+                sib.session.stop()
+                sib.cam = replace(sib.cam, host=new.host, port=new.port, user=new.user,
+                                  no_password=new.no_password, auth_failed=new.auth_failed,
+                                  dvrip_failed=new.dvrip_failed)
+                sib.password = tile.password
+                sib.rejected = None
+                sib.sub_failed = False
+                self._persist(sib)
+                self._save_password(sib, dlg.remember)
+                self._wait_for(sib, tile)
+        elif new.account() != old.account():
+            self._release_waiters(tile, connect=False)  # virou outra conta
         self._relayout()
         self._connect(tile)
 
@@ -1513,12 +1895,15 @@ class MainWindow(QWidget):
             tile.rejected = None
         tile.adhoc = False
         self._persist(tile)
+        self._save_password(tile, dlg.remember)
+
+    def _save_password(self, tile, remember):
         if tile.cam.no_password:
             vault.delete(tile.cam.id)
-        elif dlg.remember and tile.password:
+        elif remember and tile.password:
             if not vault.set(tile.cam.id, tile.password):
                 self.status.setText("Cofre indisponível: a senha vale so nesta sessão")
-        elif not dlg.remember:
+        elif not remember:
             vault.delete(tile.cam.id)
 
     def _delete(self, tile, confirm=False):
@@ -1529,6 +1914,7 @@ class MainWindow(QWidget):
             )
             if ok != QMessageBox.Yes:
                 return
+        self._release_waiters(tile, connect=False)
         self._drop_link(tile)
         tile.session.stop()
         self.tiles.remove(tile)

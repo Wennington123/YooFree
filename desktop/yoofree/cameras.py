@@ -19,6 +19,7 @@ from .rtsp import DEFAULT_PATHS, PASSWORD_MARKER, PROFILE_RTSP, PROFILE_YOOSEE
 
 FILE_NAME = "cameras.json"
 VERSION = 1
+SPLITS = ("", "top", "bottom", "off")
 
 
 @dataclass
@@ -37,11 +38,24 @@ class Camera:
     # tipo dvrip: o usuario marcou "Câmera sem senha" (admin vazio de fabrica).
     # So com isso a senha vazia e enviada; nunca e tentada sozinha.
     no_password: bool = False
+    # tipo dvrip: canal (lente) deste quadro numa camera multi-lente
+    channel: int = 0
+    # no canal 0: quantos canais ja viraram quadro (excluir uma lente nao a recria)
+    lenses: int = 0
+    # tipo dvrip: duas imagens empilhadas num video so. "top"/"bottom": este
+    # quadro mostra a metade de cima/baixo; "off": nao dividir; "": nao decidido
+    split: str = ""
     id: str = field(default_factory=lambda: uuid.uuid4().hex)
 
     @property
     def label(self):
         return self.name or self.host
+
+    def account(self):
+        """Conta DVRIP (host, porta, usuario): lentes da mesma camera a dividem."""
+        if self.profile != PROFILE_DVRIP:
+            return None
+        return (self.host, self.port, self.user)
 
     def effective_path(self):
         if self.profile != PROFILE_RTSP:
@@ -56,7 +70,18 @@ class Camera:
         if cam.profile not in (PROFILE_YOOSEE, PROFILE_RTSP, PROFILE_DVRIP):
             cam.profile = PROFILE_YOOSEE
         cam.no_password = cam.no_password is True and cam.profile == PROFILE_DVRIP
+        cam.channel = _small_int(cam.channel) if cam.profile == PROFILE_DVRIP else 0
+        cam.lenses = _small_int(cam.lenses)
+        if cam.profile != PROFILE_DVRIP or cam.split not in SPLITS:
+            cam.split = ""
         return cam
+
+
+def _small_int(value):
+    try:
+        return min(max(int(value), 0), 255)
+    except (TypeError, ValueError):
+        return 0
 
 
 def config_dir():
@@ -75,6 +100,22 @@ def _check_no_secret(cam):
         key, eq, val = part.partition("=")
         if eq and key.lower() == "password" and val and val != PASSWORD_MARKER:
             raise ValueError("caminho com senha preenchida: use o marcador {senha}")
+
+
+VIEW_FILE = "view.json"  # preferencias de tela (layout, lista lateral)
+
+
+def load_view(directory):
+    try:
+        data = json.loads((Path(directory) / VIEW_FILE).read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return {}
+    return data if isinstance(data, dict) else {}
+
+
+def save_view(directory, view):
+    Path(directory).mkdir(parents=True, exist_ok=True)
+    (Path(directory) / VIEW_FILE).write_text(json.dumps(view), encoding="utf-8")
 
 
 class CameraStore:
@@ -123,6 +164,19 @@ class CameraStore:
                 break
         else:
             self.cameras.append(cam)
+        self.save()
+
+    def insert_after(self, after_id, cams):
+        """Insere logo depois de after_id (ou no fim) e salva."""
+        index = next((i + 1 for i, c in enumerate(self.cameras) if c.id == after_id),
+                     len(self.cameras))
+        self.cameras[index:index] = cams
+        self.save()
+
+    def reorder(self, ids):
+        """Grava a nova ordem; quem nao esta em ids fica no fim, como estava."""
+        position = {cam_id: i for i, cam_id in enumerate(ids)}
+        self.cameras.sort(key=lambda c: position.get(c.id, len(position)))
         self.save()
 
     def remove(self, cam_id):
