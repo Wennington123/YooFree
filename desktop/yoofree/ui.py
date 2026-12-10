@@ -42,7 +42,8 @@ from PySide6.QtWidgets import (
     QLabel,
     QLayout,
     QLineEdit,
-    QListWidget,
+    QTreeWidget,
+    QTreeWidgetItem,
     QMenu,
     QMessageBox,
     QPushButton,
@@ -53,7 +54,7 @@ from PySide6.QtWidgets import (
 )
 
 from . import vault
-from .cameras import Camera, CameraStore
+from .cameras import Camera, CameraStore, load_view, save_view
 from .hevc import HevcDepacketizer
 from .muxer import Mp4Muxer
 from .dvrip import ACCOUNT_LOCKED, DEFAULT_PORT as DVRIP_PORT, PROFILE_DVRIP
@@ -117,10 +118,10 @@ QLabel#alert {
 }
 QFrame#tile { background: #000000; border: 1px solid #1B222C; }
 QFrame#tile[selected="true"] { border: 2px solid #7C6CF0; }
-QFrame#bar QListWidget { border: 0; outline: 0; }
-QListWidget::item { padding: 8px 4px; border-radius: 6px; }
-QListWidget::item:hover { background: #1F2833; }
-QListWidget::item:selected { background: #2A3543; color: #FFFFFF; }
+QFrame#bar QTreeWidget { border: 0; outline: 0; background: transparent; }
+QTreeWidget::item { padding: 6px 2px; }
+QTreeWidget::item:hover { background: #1F2833; }
+QTreeWidget::item:selected { background: #2A3543; color: #FFFFFF; }
 QPushButton#slot { background: #0B0E12; color: #3A485A; border: 1px solid #161C24; font-size: 22px; }
 QPushButton#slot:hover { border-color: #7C6CF0; color: #E7EAF0; }
 QFrame#bar QPushButton:checked { background: #7C6CF0; color: #FFFFFF; }
@@ -194,23 +195,30 @@ def _repolish(widget):
     widget.style().polish(widget)
 
 
-class CameraList(QListWidget):
-    """Lista lateral com arrastar e soltar para mudar a ordem."""
+class CameraList(QTreeWidget):
+    """Lista lateral: cameras com varias lentes viram um grupo. Arrastar muda
+    a ordem; quem decide o resultado e a janela (a arvore nao move sozinha)."""
 
-    reordered = Signal()
+    dropped = Signal(str, str, bool)  # id arrastado, id alvo, soltou depois
 
     def __init__(self):
         super().__init__()
-        self.setDragDropMode(QListWidget.InternalMove)
-        self.setDefaultDropAction(Qt.MoveAction)
-
-    def ids(self):
-        return [self.item(i).data(Qt.UserRole) for i in range(self.count())]
+        self.setHeaderHidden(True)
+        self.setDragDropMode(QTreeWidget.InternalMove)
+        self.setExpandsOnDoubleClick(False)
 
     def dropEvent(self, event):  # noqa: N802
-        super().dropEvent(event)
-        # depois que o Qt terminar de mover o item
-        QTimer.singleShot(0, self.reordered.emit)
+        source = self.currentItem()
+        pos = event.position().toPoint()
+        target = self.itemAt(pos)
+        # a arvore nao mexe nos itens: a lista e refeita a partir dos quadros
+        event.setDropAction(Qt.IgnoreAction)
+        event.accept()
+        if source is None or target is None or source is target:
+            return
+        after = pos.y() > self.visualItemRect(target).center().y()
+        args = (source.data(0, Qt.UserRole), target.data(0, Qt.UserRole), after)
+        QTimer.singleShot(0, lambda: self.dropped.emit(*args))
 
 
 class VideoWidget(QWidget):
@@ -908,7 +916,10 @@ class MainWindow(QWidget):
         self.slots = []
         self.links = {}
         self._old_links = []
-        self.layout_n = 4
+        view = load_view(self.store.dir)
+        self.layout_n = view.get("layout") if view.get("layout") in LAYOUTS else 4
+        self.collapsed = set(view.get("collapsed") or [])
+        self._sidebar_shape, self._items = None, {}
         self.page = 0
         self.selected = None
         self.expanded = None
@@ -926,18 +937,18 @@ class MainWindow(QWidget):
         side_top.addWidget(self.side_title, 1)
         side_top.addWidget(self.btn_side)
         self.cam_list = CameraList()
-        self.cam_list.reordered.connect(self._list_reordered)
+        self.cam_list.dropped.connect(self._list_drop)
+        self.cam_list.itemExpanded.connect(lambda item: self._group_toggled(item, False))
+        self.cam_list.itemCollapsed.connect(lambda item: self._group_toggled(item, True))
         self.cam_list.setIconSize(QSize(12, 12))
         self.cam_list.setHorizontalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
         self.cam_list.setContextMenuPolicy(Qt.CustomContextMenu)
         self.cam_list.itemClicked.connect(self._list_clicked)
-        self.cam_list.itemDoubleClicked.connect(
-            lambda item: self._toggle_expand(self.tiles[self.cam_list.row(item)])
-        )
+        self.cam_list.itemDoubleClicked.connect(self._list_double_clicked)
         self.cam_list.customContextMenuRequested.connect(self._list_menu)
         side.addLayout(side_top)
         side.addWidget(self.cam_list, 1)
-        self.sidebar_open = True
+        self.sidebar_open = view.get("sidebar_open") is not False
 
         self.btn_back = self._tool("back", "Voltar à grade (Esc)", lambda: self._expand(None))
         self.layout_buttons = {}
@@ -1184,6 +1195,7 @@ class MainWindow(QWidget):
 
     def _toggle_sidebar(self):
         self.sidebar_open = not self.sidebar_open
+        self._save_view()
         self._apply_sidebar()
 
     def _apply_sidebar(self):
@@ -1194,25 +1206,81 @@ class MainWindow(QWidget):
         self.btn_side.setToolTip(("Recolher" if is_open else "Expandir") + " lista (Ctrl+B)")
         self._refresh_sidebar()
 
+    def _groups(self):
+        """Quadros por camera fisica (mesma conta DVRIP), na ordem da grade."""
+        groups = {}
+        for tile in self.tiles:
+            groups.setdefault(tile.cam.account() or tile.cam.id, []).append(tile)
+        return list(groups.values())
+
+    @staticmethod
+    def _primary(group):
+        return min(group, key=lambda t: (t.cam.channel, t.cam.split == "bottom"))
+
+    def _child_label(self, tile, group):
+        primary = self._primary(group)
+        if tile is primary:
+            return "superior" if tile.cam.split == "top" else "lente 1"
+        prefix = primary.cam.label + " · "
+        label = tile.cam.label
+        return label[len(prefix):] if label.startswith(prefix) else label
+
     def _refresh_sidebar(self):
-        while self.cam_list.count() < len(self.tiles):
-            self.cam_list.addItem("")
-        while self.cam_list.count() > len(self.tiles):
-            self.cam_list.takeItem(self.cam_list.count() - 1)
-        for i, tile in enumerate(self.tiles):
-            item = self.cam_list.item(i)
-            item.setData(Qt.UserRole, tile.cam.id)
-            state, color = BADGES.get(tile.kind, BADGES[None])
-            item.setIcon(_dot_icon(color))
-            item.setText(f"{tile.cam.label}\n{state}" if self.sidebar_open else "")
-            item.setToolTip(f"{tile.cam.label} — {state}")
-            item.setSelected(tile is self.selected)
+        groups = self._groups()
+        shape = [[t.cam.id for t in g] for g in groups]
+        tree = self.cam_list
+        tree.blockSignals(True)
+        if shape != self._sidebar_shape:
+            self._sidebar_shape = shape
+            tree.clear()
+            self._items = {}
+            for group in groups:
+                if len(group) == 1:
+                    item = QTreeWidgetItem(tree)
+                    item.setData(0, Qt.UserRole, group[0].cam.id)
+                    self._items[group[0].cam.id] = item
+                    continue
+                key = self._primary(group).cam.id
+                head = QTreeWidgetItem(tree)
+                head.setData(0, Qt.UserRole, "grupo:" + key)
+                for tile in group:
+                    item = QTreeWidgetItem(head)
+                    item.setData(0, Qt.UserRole, tile.cam.id)
+                    self._items[tile.cam.id] = item
+                head.setExpanded(key not in self.collapsed)
+        tree.setIndentation(14 if self.sidebar_open else 8)
+        for i, group in enumerate(groups):
+            if len(group) > 1:
+                head = tree.topLevelItem(i)
+                name = self._primary(group).cam.label
+                live = sum(t.kind == LIVE for t in group)
+                head.setText(0, f"{name}\n{live}/{len(group)} ao vivo" if self.sidebar_open else "")
+                head.setToolTip(0, f"{name} — {len(group)} imagens")
+            for tile in group:
+                item = self._items[tile.cam.id]
+                state, color = BADGES.get(tile.kind, BADGES[None])
+                name = tile.cam.label if len(group) == 1 else self._child_label(tile, group)
+                item.setIcon(0, _dot_icon(color))
+                item.setText(0, f"{name}\n{state}" if self.sidebar_open else "")
+                item.setToolTip(0, f"{tile.cam.label} — {state}")
+                item.setSelected(tile is self.selected)
+        tree.blockSignals(False)
+
+    def _group_toggled(self, item, collapsed):
+        key = str(item.data(0, Qt.UserRole)).partition(":")[2]
+        if collapsed:
+            self.collapsed.add(key)
+        else:
+            self.collapsed.discard(key)
+        self._save_view()
 
     def _tile_by_id(self, cam_id):
+        """Aceita tambem "grupo:<id>" (cabecalho da lista)."""
+        cam_id = str(cam_id).rpartition(":")[2]
         return next((t for t in self.tiles if t.cam.id == cam_id), None)
 
     def _list_clicked(self, item):
-        tile = self._tile_by_id(item.data(Qt.UserRole))
+        tile = self._tile_by_id(item.data(0, Qt.UserRole))
         if tile is None:
             return
         self._select(tile)
@@ -1222,11 +1290,19 @@ class MainWindow(QWidget):
             self.page = self.tiles.index(tile) // self.layout_n
             self._relayout()
 
+    def _list_double_clicked(self, item):
+        if item.childCount():
+            item.setExpanded(not item.isExpanded())
+            return
+        tile = self._tile_by_id(item.data(0, Qt.UserRole))
+        if tile is not None:
+            self._toggle_expand(tile)
+
     def _list_menu(self, pos):
         item = self.cam_list.itemAt(pos)
         if item is None:
             return
-        tile = self._tile_by_id(item.data(Qt.UserRole))
+        tile = self._tile_by_id(item.data(0, Qt.UserRole))
         if tile is None:
             return
         self._select(tile)
@@ -1234,12 +1310,28 @@ class MainWindow(QWidget):
 
     # ----------------------------------------------------------------- ordem
 
-    def _list_reordered(self):
-        order = [self._tile_by_id(i) for i in self.cam_list.ids()]
-        if None in order or len(set(order)) != len(self.tiles):
-            self._refresh_sidebar()  # soltura estranha: volta ao que era
+    def _list_drop(self, source_id, target_id, after):
+        """Dentro do grupo troca a ordem das lentes; fora dele move a camera
+        inteira (as lentes vao juntas)."""
+        source, target = self._tile_by_id(source_id), self._tile_by_id(target_id)
+        if source is None or target is None:
             return
-        self._set_order(order)
+        groups = self._groups()
+        mine = next(g for g in groups if source in g)
+        theirs = next(g for g in groups if target in g)
+        child = len(mine) > 1 and not str(source_id).startswith("grupo:")
+        if mine is theirs:
+            if not child or str(target_id).startswith("grupo:") or source is target:
+                return
+            members = [t for t in mine if t is not source]
+            members.insert(members.index(target) + after, source)
+            # so as posicoes desta camera mudam; o resto da grade fica igual
+            queue = iter(members)
+            self._set_order([next(queue) if t in mine else t for t in self.tiles])
+        elif not child:
+            groups.remove(mine)
+            groups.insert(groups.index(theirs) + after, mine)
+            self._set_order([t for g in groups for t in g])
 
     def _move_tile(self, cam_id, target):
         """Quadro solto sobre outro: assume a posicao dele."""
@@ -1300,8 +1392,16 @@ class MainWindow(QWidget):
     def _page_count(self):
         return max(1, math.ceil(len(self.tiles) / self.layout_n))
 
+    def _save_view(self):
+        try:
+            save_view(self.store.dir, {"layout": self.layout_n, "sidebar_open": self.sidebar_open,
+                                       "collapsed": sorted(self.collapsed)})
+        except OSError:
+            pass  # preferencia de tela: perder nao quebra nada
+
     def _set_layout(self, n):
         self.layout_n = n
+        self._save_view()
         self.expanded = None
         index = self.tiles.index(self.selected) if self.selected in self.tiles else 0
         self.page = index // n

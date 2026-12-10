@@ -102,6 +102,22 @@ def _check_no_secret(cam):
             raise ValueError("caminho com senha preenchida: use o marcador {senha}")
 
 
+VIEW_FILE = "view.json"  # preferencias de tela (layout, lista lateral)
+
+
+def load_view(directory):
+    try:
+        data = json.loads((Path(directory) / VIEW_FILE).read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return {}
+    return data if isinstance(data, dict) else {}
+
+
+def save_view(directory, view):
+    Path(directory).mkdir(parents=True, exist_ok=True)
+    (Path(directory) / VIEW_FILE).write_text(json.dumps(view), encoding="utf-8")
+
+
 class CameraStore:
     def __init__(self, directory=None):
         self.dir = Path(directory) if directory else config_dir()
