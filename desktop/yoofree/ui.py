@@ -2,6 +2,7 @@
 
 import datetime as dt
 import sys
+import time
 from pathlib import Path
 
 from PySide6.QtCore import QObject, QPointF, Qt, QTimer, Signal
@@ -22,6 +23,7 @@ from .player import create_player
 from .rtsp import RtspClient
 
 MIN_ZOOM, MAX_ZOOM, ZOOM_STEP = 1.0, 5.0, 0.5
+MAX_DECODE_LAG = 0.5  # s; acima disso pula ate o proximo keyframe
 
 
 def default_output_dir() -> Path:
@@ -74,7 +76,7 @@ class Controller(QObject):
     """Ponte entre as threads do RTSP e a UI (sinais enfileirados)."""
 
     stateChanged = Signal(str)
-    auReceived = Signal(list, int)
+    auReceived = Signal(list, int, float)
 
     def __init__(self):
         super().__init__()
@@ -83,13 +85,15 @@ class Controller(QObject):
         self.muxer = None
         self.vps = self.sps = self.pps = None
         self.recording = False
+        self.skip_to_key = False
 
     def start(self, host, password=""):
         self.vps = self.sps = self.pps = None
+        self.skip_to_key = False
         self.player.start()
         self.client = RtspClient(
             host,
-            on_access_unit=lambda nals, pts: self.auReceived.emit(nals, pts),
+            on_access_unit=lambda nals, pts: self.auReceived.emit(nals, pts, time.monotonic()),
             on_state=lambda msg: self.stateChanged.emit(msg),
             password=password,
         )
@@ -313,9 +317,17 @@ class MainWindow(QWidget):
     def _on_frame(self, img):
         self.video.set_image(img)
 
-    def _on_au(self, nals, pts):
+    def _on_au(self, nals, pts, arrived):
         self.controller.capture_csd(nals)
-        self.controller.player.push(HevcDepacketizer.annexb(nals), pts)
+        # Decoder mais lento que a camera: em vez de acumular atraso na fila,
+        # descarta e retoma no proximo keyframe (a gravacao recebe tudo).
+        c = self.controller
+        if time.monotonic() - arrived > MAX_DECODE_LAG:
+            c.skip_to_key = True
+        elif c.skip_to_key and any(16 <= HevcDepacketizer.nal_type(n) <= 21 for n in nals):
+            c.skip_to_key = False
+        if not c.skip_to_key:
+            c.player.push(HevcDepacketizer.annexb(nals), pts)
         if self.controller.recording and self.controller.muxer:
             self.controller.muxer.add_access_unit(nals, pts)
 
