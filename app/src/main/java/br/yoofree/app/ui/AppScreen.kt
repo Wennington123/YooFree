@@ -1,6 +1,8 @@
 package br.yoofree.app.ui
 
 import android.app.Activity
+import android.content.ClipData
+import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
 import android.graphics.SurfaceTexture
@@ -1027,6 +1029,10 @@ private fun GlassIconButton(
     }
 }
 
+/** Limite seguro de tamanho para URL aberta no navegador (issue #42):
+ *  acima disso o relatório vai pela área de transferência. */
+private const val REPORT_URL_MAX = 4000
+
 /** Termos que o app permeia, pro glossario das configuracoes. */
 private val Glossary = listOf(
     "RTSP" to R.string.glossary_rtsp,
@@ -1222,22 +1228,42 @@ private fun SettingsSheet(
                             context.getString(R.string.report_recording) to vm.recording.toString(),
                         ),
                     )
+                    val title = context.getString(
+                        R.string.report_app_issue_title,
+                        context.packageManager.getPackageInfo(context.packageName, 0).versionName,
+                    )
                     val url = android.net.Uri.parse(
                         "https://github.com/Wennington123/YooFree/issues/new"
                     ).buildUpon()
-                        .appendQueryParameter(
-                            "title",
-                            context.getString(
-                                R.string.report_app_issue_title,
-                                context.packageManager.getPackageInfo(context.packageName, 0).versionName,
-                            ),
-                        )
+                        .appendQueryParameter("title", title)
                         .appendQueryParameter("body", report)
                         .build()
-                    runCatching {
-                        context.startActivity(Intent(Intent.ACTION_VIEW, url))
-                    }.onFailure {
-                        Toast.makeText(context, context.getString(R.string.toast_no_browser), Toast.LENGTH_SHORT).show()
+                    if (url.toString().length <= REPORT_URL_MAX) {
+                        runCatching {
+                            context.startActivity(Intent(Intent.ACTION_VIEW, url))
+                        }.onFailure {
+                            Toast.makeText(context, context.getString(R.string.toast_no_browser), Toast.LENGTH_SHORT).show()
+                        }
+                    } else {
+                        // Log grande demais para a URL (issue #42): o navegador
+                        // recusa URLs longas. O relatório vai pela área de
+                        // transferência e a página abre sem preenchimento.
+                        runCatching {
+                            context.getSystemService(ClipboardManager::class.java)?.setPrimaryClip(
+                                ClipData.newPlainText(title, "$title\n\n$report")
+                            )
+                        }
+                        runCatching {
+                            context.startActivity(
+                                Intent(
+                                    Intent.ACTION_VIEW,
+                                    android.net.Uri.parse("https://github.com/Wennington123/YooFree/issues/new"),
+                                )
+                            )
+                        }.onFailure {
+                            Toast.makeText(context, context.getString(R.string.toast_no_browser), Toast.LENGTH_SHORT).show()
+                        }
+                        Toast.makeText(context, context.getString(R.string.report_copied_toast), Toast.LENGTH_LONG).show()
                     }
                 },
                 shape = CircleShape,

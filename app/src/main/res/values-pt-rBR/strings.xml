@@ -90,6 +90,7 @@
     <string name="diagnostics_body">Se a câmera travar ou a imagem ficar preta, envie o relatório: ele abre uma issue no GitHub já preenchida com o log dos eventos do app (sem dados pessoais — senha nunca é incluída).</string>
     <string name="action_send_report">Enviar relatório de falhas</string>
     <string name="toast_no_browser">Sem navegador para abrir a issue</string>
+    <string name="report_copied_toast">Relatório copiado — cole na página da issue que abriu</string>
 
     <string name="update_check">Verificar atualização</string>
     <string name="update_checking">Verificando…</string>
