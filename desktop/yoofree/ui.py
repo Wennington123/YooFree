@@ -5,6 +5,7 @@ import math
 import sys
 import threading
 import time
+import uuid
 from dataclasses import replace
 from pathlib import Path
 
@@ -585,6 +586,8 @@ class CameraSession(QObject):
 class CameraTile(QFrame):
     """Quadro da grade: video + estado de uma camera."""
 
+    firstFrame = Signal(object)  # primeiro quadro inteiro enquanto split == ""
+
     def __init__(self, cam, password="", adhoc=False):
         super().__init__()
         self.setObjectName("tile")
@@ -597,6 +600,7 @@ class CameraTile(QFrame):
         self.sub_failed = False   # substream deu 404: fica no principal
         self.raw_path = None      # caminho em uso (com {senha}, sem a senha)
         self.waiting = None       # lente irma cujo primeiro login esta quadro espera
+        self.shape_checked = False
         self.video = VideoWidget()
         self.session = CameraSession(cam.label, self)
         self.session.frameAvailable.connect(self._on_frame)
@@ -621,8 +625,18 @@ class CameraTile(QFrame):
 
     def _on_frame(self):
         img = self.session.take_frame()
-        if img is not None:
-            self.video.set_image(img)
+        if img is None:
+            return
+        dvrip = self.cam.profile == PROFILE_DVRIP
+        if dvrip and self.cam.split == "" and not self.shape_checked:
+            self.shape_checked = True
+            self.firstFrame.emit(img)  # pode decidir o split antes do recorte abaixo
+        if dvrip and self.cam.split in ("top", "bottom"):
+            # so o que aparece (e a foto); a gravacao segue com o video inteiro
+            w, h = img.width(), img.height()
+            top = self.cam.split == "top"
+            img = img.copy(0, 0 if top else h // 2, w, h // 2 if top else h - h // 2)
+        self.video.set_image(img)
 
 
 class CameraDialog(QDialog):
@@ -1273,6 +1287,7 @@ class MainWindow(QWidget):
         tile.video.expandRequested.connect(lambda t=tile: self._toggle_expand(t))
         tile.video.dragRequested.connect(lambda t=tile: self._drag_tile(t))
         tile.video.cameraDropped.connect(lambda i, t=tile: self._move_tile(i, t))
+        tile.firstFrame.connect(lambda img, t=tile: self._on_first_frame(t, img))
         self.tiles.insert(len(self.tiles) if index is None else index, tile)
         return tile
 
@@ -1529,7 +1544,7 @@ class MainWindow(QWidget):
         uma vez so (cam.lenses lembra; lente excluida nao volta)."""
         cam = tile.cam
         client = tile.session.client
-        if tile.adhoc or cam.channel != 0 or client is None:
+        if tile.adhoc or cam.channel != 0 or cam.split == "bottom" or client is None:
             return
         total = min(getattr(client, "channels", 1), MAX_LENSES)
         if total <= max(cam.lenses, 1):
@@ -1542,29 +1557,64 @@ class MainWindow(QWidget):
                for ch in range(max(cam.lenses, 1), total) if ch not in have]
         cam.lenses = total
         last = max([tile] + siblings, key=self.tiles.index)
+        if self._add_siblings(tile, new, last):
+            self.status.setText(f"{cam.label}: {len(new) + 1} lentes, um quadro para cada")
+
+    def _add_siblings(self, tile, new, after):
+        """Quadros novos da conta de tile, logo depois de after. Salva tile junto."""
+        cam = tile.cam
         try:
-            self.store.insert_after(last.cam.id, new)
+            self.store.insert_after(after.cam.id, new)
             self.store.upsert(cam)
         except (OSError, ValueError) as e:
             self.status.setText(f"Não consegui salvar a lista de câmeras: {e}")
         # mesma credencial; no cofre so se a original esta la (lembrar senha)
         if tile.password and not cam.no_password and vault.get(cam.id):
-            for lens in new:
-                vault.set(lens.id, tile.password)
-        index = self.tiles.index(last) + 1
-        lenses = [self._add_tile(lens, tile.password, index=index + i)
-                  for i, lens in enumerate(new)]
-        if not lenses:
-            return
+            for c in new:
+                vault.set(c.id, tile.password)
+        index = self.tiles.index(after) + 1
+        tiles = [self._add_tile(c, tile.password, index=index + i) for i, c in enumerate(new)]
+        if not tiles:
+            return False
         self._relayout()
-        for lens in lenses:
+        for t in tiles:
             if tile.kind == LIVE:
-                self._connect(lens)
+                self._connect(t)
             else:
-                # a grade trocou o stream da original (novo login): as lentes
+                # a grade trocou o stream da original (novo login): os novos
                 # esperam ela voltar, para nao disputar sessao com o login dela
-                self._wait_for(lens, tile)
-        self.status.setText(f"{cam.label}: {len(lenses) + 1} lentes, um quadro para cada")
+                self._wait_for(t, tile)
+        return True
+
+    # ------------------------------------------------- duas imagens num video
+
+    def _on_first_frame(self, tile, img):
+        # quadro mais alto que largo: duas lentes empilhadas num canal so
+        if img.height() > img.width() and tile in self.tiles and not tile.adhoc:
+            self._split(tile)
+
+    def _twin(self, tile):
+        other = {"top": "bottom", "bottom": "top"}.get(tile.cam.split)
+        return next((s for s in self._siblings(tile) if other
+                     and s.cam.channel == tile.cam.channel and s.cam.split == other), None)
+
+    def _split(self, tile):
+        """A original fica com a metade de cima; um quadro novo (mesma conta e
+        canal) mostra a de baixo."""
+        cam = tile.cam
+        cam.split = "top"  # antes de salvar: falha no save nao redivide
+        twin = replace(cam, id=uuid.uuid4().hex, name=f"{cam.label} · inferior", split="bottom")
+        self._add_siblings(tile, [twin], tile)
+        tile.refresh()
+
+    def _join(self, tile):
+        """Volta a um quadro so (fica o de cima) e nao redivide sozinho."""
+        twin = self._twin(tile)
+        keep, drop = (twin, tile) if twin is not None and tile.cam.split == "bottom" else (tile, twin)
+        keep.cam.split = "off"
+        if drop is not None:
+            self._delete(drop)
+        self._persist(keep)
 
     def _on_message(self, tile, msg):
         if tile is self.selected:
@@ -1655,6 +1705,11 @@ class MainWindow(QWidget):
         menu.addAction("Editar…", self._edit_selected)
         menu.addAction("Voltar à grade" if self.expanded is tile else "Ampliar",
                        lambda: self._toggle_expand(tile))
+        if tile.cam.profile == PROFILE_DVRIP and not tile.adhoc:
+            if tile.cam.split in ("top", "bottom"):
+                menu.addAction("Juntar as duas imagens", lambda: self._join(tile))
+            else:
+                menu.addAction("Separar as duas imagens", lambda: self._split(tile))
         menu.addSeparator()
         menu.addAction("Excluir…", lambda: self._delete(tile, confirm=True))
         menu.exec(pos)

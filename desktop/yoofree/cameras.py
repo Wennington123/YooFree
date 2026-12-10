@@ -19,6 +19,7 @@ from .rtsp import DEFAULT_PATHS, PASSWORD_MARKER, PROFILE_RTSP, PROFILE_YOOSEE
 
 FILE_NAME = "cameras.json"
 VERSION = 1
+SPLITS = ("", "top", "bottom", "off")
 
 
 @dataclass
@@ -41,6 +42,9 @@ class Camera:
     channel: int = 0
     # no canal 0: quantos canais ja viraram quadro (excluir uma lente nao a recria)
     lenses: int = 0
+    # tipo dvrip: duas imagens empilhadas num video so. "top"/"bottom": este
+    # quadro mostra a metade de cima/baixo; "off": nao dividir; "": nao decidido
+    split: str = ""
     id: str = field(default_factory=lambda: uuid.uuid4().hex)
 
     @property
@@ -68,6 +72,8 @@ class Camera:
         cam.no_password = cam.no_password is True and cam.profile == PROFILE_DVRIP
         cam.channel = _small_int(cam.channel) if cam.profile == PROFILE_DVRIP else 0
         cam.lenses = _small_int(cam.lenses)
+        if cam.profile != PROFILE_DVRIP or cam.split not in SPLITS:
+            cam.split = ""
         return cam
 
 
