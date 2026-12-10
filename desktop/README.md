@@ -148,6 +148,7 @@ Os vídeos vão para `%USERPROFILE%\Videos\YooFree\`.
 | **PySide6** | interface |
 | **av** (PyAV) | decodificar HEVC no Windows |
 | **numpy** | conversão dos frames (usada pelo PyAV) |
+| **keyring** | opcional: guardar a senha no cofre do sistema |
 | **GStreamer** + `gst-plugins-bad`/`gst-libav` | opcional, no Linux (mais leve) |
 
 ```bash
@@ -196,6 +197,11 @@ porque o `MediaMuxer` de lá quebra com HEVC.
 ```
 yoofree/
   rtsp.py        cliente RTSP mínimo (SETUP/PLAY + PTZ; perfil rtsp com Digest)
+  dvrip.py       sessão DVRIP (XMEye/iCSee, porta 34567): login, keepalive
+  dvrip_live.py  vídeo ao vivo pelo DVRIP
+  dvrip_ptz.py   PTZ pelo DVRIP
+  dvrip_records.py  gravações do cartão SD (listar, reproduzir, baixar)
+  discovery.py   busca de câmeras na rede local
   h264.py        depacketizer RTP -> H.264
   cameras.py     câmeras salvas (cameras.json, sem senha)
   vault.py       senhas no cofre do sistema (keyring, opcional)
@@ -204,10 +210,16 @@ yoofree/
   player.py      escolhe o backend + fila de decodificação por câmera
   player_gst.py  backend GStreamer (Linux)
   player_av.py   backend PyAV/FFmpeg (macOS e Windows)
-  ui.py          janela PySide6
+  ui.py          janela PySide6 (grade de câmeras)
+  ui_dvrip.py    painéis de PTZ e gravações do SD (DVRIP)
+  ui_scan.py     janela da busca na rede
+  icons.py       ícones em SVG embutido
+tests/           servidores falsos em 127.0.0.1 (python3 -m unittest discover -s tests)
 packaging/       install/uninstall, build do tar.gz, AppImage, macOS (.app/.dmg) e Windows
 ```
 
 ## Licença
 
-GPL-3.0-or-later.
+GPL-3.0-or-later. Partes do DVRIP foram portadas do
+[OpenIPC/python-dvr](https://github.com/OpenIPC/python-dvr) (MIT); o aviso de
+copyright e a licença estão no topo de `yoofree/dvrip.py`.
