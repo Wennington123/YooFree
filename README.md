@@ -492,6 +492,33 @@ Ambiente de teste no desktop (sem celular físico), montado em 2026-11:
    cada ~5s no firmware testado) — na gravação de 18s do teste da 1.0.20, o trecho
    antes do primeiro IDR decodificou com referências faltando (55 frames perdidos
    de 182).
+5. 📋 **Release 1.0.21 do app** — sair com o botão do relatório corrigido (commit
+   `e609df3`): URL até 4 KB mantém o preenchimento automático da issue; maior que
+   isso o relatório vai pela área de transferência com a página limpa aberta e um
+   toast avisando para colar (issue #42 — sessões longas quebravam o botão com
+   "URL mais extensa do que o permitido", e eram justamente os casos que mais
+   precisavam de diagnóstico).
+6. 🔀 **Codec sem veredito no probe** — quando o `CodecProbe` não fecha o veredito
+   em 48 pacotes, o app assume HEVC às cegas (`RtspClient.kt:1000`); se a câmera
+   manda H.264 nessa condição, a tela fica preta com áudio tocando. O aviso
+   `codec indeterminado; assumindo HEVC` já apareceu em log real da 1.0.20 (issue
+   #30), e a issue #43 (Yoosee fw 33.0.25, modo NVR/RTSP — áudio sem vídeo) tem
+   esse caminho como hipótese principal. Melhorar: usar o `rtpmap` do SDP quando
+   houver e reverter o palpite se o decoder não produzir quadro; antes disso,
+   obter o log real pelo botão corrigido da 1.0.21.
+7. 🕹️ **Instrumentação de PTZ/zoom por toque** — registrar por ação: controle
+   (`LEFT`/`RIGHT`/`UP`/`DOWN`/`ZOOM_IN`/`ZOOM_OUT`), evento de toque
+   (`ACTION_DOWN`/`UP`/`CANCEL`), duração, CSeq, timestamp de envio/resposta e
+   `STOP` explícito (issue #31). O envio em si funciona na 1.0.20 (o zoom segurado
+   manda `ZOOM_IN`/`ZOOM_OUT`/`ZOOM_STOP` pelo mesmo caminho do direcional), mas
+   sem esse log não dá pra separar falha de UI, comunicação ou execução física na
+   câmera.
+8. 🔋 **Sessão que sobrevive ao Doze** — os relatórios da 1.0.20 (#30, #32, #33)
+   mostram quedas em cascata típicas do Android cortando o Wi‑Fi em segundo plano
+   (`Software caused connection abort`, madrugada adentro). O watchdog reconecta
+   como projetado; vale atacar a causa pedindo isenção de economia de bateria
+   (`REQUEST_IGNORE_BATTERY_OPTIMIZATIONS`) quando o usuário mantém uma sessão ao
+   vivo/gravação de longa duração.
 
 ## No futuro (implementações e sugestões)
 
