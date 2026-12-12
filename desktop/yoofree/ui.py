@@ -222,6 +222,7 @@ class CameraList(QTreeWidget):
 
 
 class VideoWidget(QWidget):
+    show_info = False  # tecla I: stream, resolucao e taxa nos quadros
     """Mostra o frame com fit + zoom + rotacao, e o selo da camera por cima."""
 
     clicked = Signal()
@@ -260,6 +261,7 @@ class VideoWidget(QWidget):
         self.title = ""
         self.badge = BADGES[None]
         self.recording = False
+        self.info = ""  # "Main 1920x1080 2.1 Mb/s"; so aparece com show_info
         self.setMinimumSize(160, 90)
 
     @property
@@ -373,10 +375,23 @@ class VideoWidget(QWidget):
             pill(8, 8, self.title)
         label, color = self.badge
         pill(8, self.height() - fm.height() - 14, label, dot=color)
+        if self.show_info and self.info:
+            pill(8, 8 + fm.height() + 12 if self.title else 8, self.info)
         if self.recording:
             text = "REC"
             x = self.width() - fm.horizontalAdvance(text) - 36
             pill(x, 8, text, dot="#F25F5C")
+
+
+# o leve costuma ser 640x360 a menos de 1 Mb/s: borra ate em quadro menor que ele,
+# entao o principal entra a partir de 75% da largura do leve e so sai abaixo de 60%
+QUALITY_MODES = (
+    ("perf", "Fluidez", "Grade sempre no stream leve: usa menos CPU e rede"),
+    ("auto", "Automático", "Stream principal só quando o quadro é grande o bastante"),
+    ("quality", "Qualidade", "Grade sempre no stream principal: imagem mais nítida, mais pesado"),
+)
+SUB_UP = 0.75
+SUB_DOWN = 0.6
 
 
 class CameraSession(QObject):
@@ -412,6 +427,7 @@ class CameraSession(QObject):
         self._latest = None
         self._frame_pending = False
         self._rec_lock = threading.Lock()
+        self.bytes_in = 0  # total recebido (so leitura de taxa na UI)
         self.muxer = None
         self.vps = self.sps = self.pps = None
 
@@ -513,6 +529,7 @@ class CameraSession(QObject):
         client, worker = self.client, self.worker
         if gen != self._gen or client is None or worker is None:
             return
+        self.bytes_in += sum(len(n) for n in nals)
         with self._rec_lock:
             self._capture_csd(nals, client.codec)
             if self.muxer is not None:
@@ -609,6 +626,8 @@ class CameraTile(QFrame):
         self.raw_path = None      # caminho em uso (com {senha}, sem a senha)
         self.waiting = None       # lente irma cujo primeiro login esta quadro espera
         self.shape_checked = False
+        self.sizes = {}           # caminho -> (largura, altura) do que a camera mandou
+        self._rate = (time.monotonic(), 0, 0.0)  # (t, bytes, Mb/s)
         self.video = VideoWidget()
         self.session = CameraSession(cam.label, self)
         self.session.frameAvailable.connect(self._on_frame)
@@ -636,6 +655,9 @@ class CameraTile(QFrame):
         if img is None:
             return
         dvrip = self.cam.profile == PROFILE_DVRIP
+        if self.raw_path:
+            self.sizes[self.raw_path] = (img.width(), img.height())
+            self._update_info(img.width(), img.height())
         if dvrip and self.cam.split == "" and not self.shape_checked:
             self.shape_checked = True
             self.firstFrame.emit(img)  # pode decidir o split antes do recorte abaixo
@@ -645,6 +667,17 @@ class CameraTile(QFrame):
             top = self.cam.split == "top"
             img = img.copy(0, 0 if top else h // 2, w, h // 2 if top else h - h // 2)
         self.video.set_image(img)
+
+
+    def _update_info(self, w, h):
+        now, total = time.monotonic(), self.session.bytes_in
+        t0, b0, mbps = self._rate
+        if now - t0 >= 2 or total < b0:
+            mbps = max(total - b0, 0) * 8 / max(now - t0, 1e-3) / 1e6
+            self._rate = (now, total, mbps)
+        name = self.raw_path if self.cam.profile == PROFILE_DVRIP else (
+            "Leve" if self.raw_path != self.cam.effective_path() else "Principal")
+        self.video.info = f"{name} {w}×{h} · {mbps:.1f} Mb/s"
 
 
 class CameraDialog(QDialog):
@@ -708,7 +741,7 @@ class CameraDialog(QDialog):
                 "Cofre do sistema indisponível: a senha vale so ate fechar o app."
             )
         self.vault_note.setVisible(bool(self.vault_note.text()))
-        self.substream = QCheckBox("Qualidade reduzida na grade (mais leve)")
+        self.substream = QCheckBox("Permitir stream leve na grade (desmarque para sempre usar o principal)")
         self.substream.setChecked(self.cam.substream)
         # so o usuario marca: o app nunca tenta senha vazia sozinho
         self.no_password = QCheckBox("Câmera sem senha (admin vazio de fábrica)")
@@ -949,6 +982,15 @@ class MainWindow(QWidget):
         side.addLayout(side_top)
         side.addWidget(self.cam_list, 1)
         self.sidebar_open = view.get("sidebar_open") is not False
+        saved = view.get("quality")
+        self.quality = saved if saved in {m[0] for m in QUALITY_MODES} else "auto"
+        self.quality_box = QComboBox()
+        for key, label, tip in QUALITY_MODES:
+            self.quality_box.addItem(label, key)
+            self.quality_box.setItemData(self.quality_box.count() - 1, tip, Qt.ToolTipRole)
+        self.quality_box.setCurrentIndex(self.quality_box.findData(self.quality))
+        self.quality_box.setToolTip("Qualidade da grade: fluidez, automático ou qualidade de imagem")
+        self.quality_box.currentIndexChanged.connect(self._set_quality)
 
         self.btn_back = self._tool("back", "Voltar à grade (Esc)", lambda: self._expand(None))
         self.layout_buttons = {}
@@ -1052,6 +1094,8 @@ class MainWindow(QWidget):
         tools.addWidget(self.zoom_label)
         tools.addWidget(self.btn_zoom_in)
         tools.addSpacing(16)
+        tools.addWidget(self.quality_box)
+        tools.addSpacing(8)
         for b in self.layout_buttons.values():
             tools.addWidget(b)
         tools.addWidget(self.btn_full)
@@ -1086,6 +1130,11 @@ class MainWindow(QWidget):
         QShortcut(QKeySequence("Ctrl+B"), self, activated=self._toggle_sidebar)
         QShortcut(QKeySequence(Qt.Key_Escape), self, activated=self._escape)
         QShortcut(QKeySequence("F"), self, activated=self._toggle_fullscreen)
+        QShortcut(QKeySequence("I"), self, activated=self._toggle_info)
+        self._resize_timer = QTimer(self)
+        self._resize_timer.setSingleShot(True)
+        self._resize_timer.setInterval(800)
+        self._resize_timer.timeout.connect(self._update_streams)
         # botoes seguem o estado das threads (que param sozinhas em erro fatal)
         self._watch = QTimer(self)
         self._watch.timeout.connect(self._refresh_tools)
@@ -1395,9 +1444,15 @@ class MainWindow(QWidget):
     def _save_view(self):
         try:
             save_view(self.store.dir, {"layout": self.layout_n, "sidebar_open": self.sidebar_open,
-                                       "collapsed": sorted(self.collapsed)})
+                                       "collapsed": sorted(self.collapsed),
+                                       "quality": self.quality})
         except OSError:
             pass  # preferencia de tela: perder nao quebra nada
+
+    def _set_quality(self):
+        self.quality = self.quality_box.currentData()
+        self._save_view()
+        self._update_streams()  # reconecta so quem muda de stream
 
     def _set_layout(self, n):
         self.layout_n = n
@@ -1485,6 +1540,15 @@ class MainWindow(QWidget):
         self.page_label.setText(f"{self.page + 1}/{self._page_count()}")
         self._update_streams()
 
+    def resizeEvent(self, event):  # noqa: N802
+        super().resizeEvent(event)
+        self._resize_timer.start()  # o stream certo depende do tamanho do quadro
+
+    def _toggle_info(self):
+        VideoWidget.show_info = not VideoWidget.show_info
+        for tile in self.tiles:
+            tile.video.update()
+
     def _toggle_expand(self, tile):
         self._expand(None if self.expanded is tile else tile)
 
@@ -1496,6 +1560,23 @@ class MainWindow(QWidget):
             self._select(tile)
         self._relayout()
 
+    def _small_tile(self, tile):
+        """O stream leve basta? Quadro maior que ele (em pixels fisicos) pede o
+        principal. Sem medida do leve, fica nele; entre os limites, mantem o
+        atual (a troca reconecta, nao pode oscilar)."""
+        path = tile.cam.effective_path() if tile.cam.profile != PROFILE_DVRIP else None
+        sub = EXTRA if tile.cam.profile == PROFILE_DVRIP else (
+            substream_path(path) if path else None)
+        size = tile.sizes.get(sub)
+        if size is None:
+            return True
+        phys = tile.video.width() * tile.video.devicePixelRatioF()
+        if phys >= size[0] * SUB_UP:
+            return False
+        if phys <= size[0] * SUB_DOWN:
+            return True
+        return tile.raw_path in (None, sub)
+
     def _wanted_path(self, tile):
         """Caminho que a camera deve usar agora (substream so na grade).
 
@@ -1504,7 +1585,9 @@ class MainWindow(QWidget):
             self.expanded is None and self.layout_n == 1 and tile in self._visible_tiles()
         )
         reduced = (not alone and len(self.tiles) > 1
-                   and tile.cam.substream and not tile.sub_failed)
+                   and tile.cam.substream and not tile.sub_failed
+                   and self.quality != "quality"
+                   and (self.quality == "perf" or self._small_tile(tile)))
         if tile.cam.profile == PROFILE_DVRIP:
             return EXTRA if reduced else MAIN
         path = tile.cam.effective_path()
