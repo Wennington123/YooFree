@@ -385,6 +385,11 @@ class VideoWidget(QWidget):
 
 # o leve costuma ser 640x360 a menos de 1 Mb/s: borra ate em quadro menor que ele,
 # entao o principal entra a partir de 75% da largura do leve e so sai abaixo de 60%
+QUALITY_MODES = (
+    ("perf", "Fluidez", "Grade sempre no stream leve: usa menos CPU e rede"),
+    ("auto", "Automático", "Stream principal só quando o quadro é grande o bastante"),
+    ("quality", "Qualidade", "Grade sempre no stream principal: imagem mais nítida, mais pesado"),
+)
 SUB_UP = 0.75
 SUB_DOWN = 0.6
 
@@ -736,7 +741,7 @@ class CameraDialog(QDialog):
                 "Cofre do sistema indisponível: a senha vale so ate fechar o app."
             )
         self.vault_note.setVisible(bool(self.vault_note.text()))
-        self.substream = QCheckBox("Automático na grade: stream leve só se o quadro for pequeno")
+        self.substream = QCheckBox("Permitir stream leve na grade (desmarque para sempre usar o principal)")
         self.substream.setChecked(self.cam.substream)
         # so o usuario marca: o app nunca tenta senha vazia sozinho
         self.no_password = QCheckBox("Câmera sem senha (admin vazio de fábrica)")
@@ -977,6 +982,15 @@ class MainWindow(QWidget):
         side.addLayout(side_top)
         side.addWidget(self.cam_list, 1)
         self.sidebar_open = view.get("sidebar_open") is not False
+        saved = view.get("quality")
+        self.quality = saved if saved in {m[0] for m in QUALITY_MODES} else "auto"
+        self.quality_box = QComboBox()
+        for key, label, tip in QUALITY_MODES:
+            self.quality_box.addItem(label, key)
+            self.quality_box.setItemData(self.quality_box.count() - 1, tip, Qt.ToolTipRole)
+        self.quality_box.setCurrentIndex(self.quality_box.findData(self.quality))
+        self.quality_box.setToolTip("Qualidade da grade: fluidez, automático ou qualidade de imagem")
+        self.quality_box.currentIndexChanged.connect(self._set_quality)
 
         self.btn_back = self._tool("back", "Voltar à grade (Esc)", lambda: self._expand(None))
         self.layout_buttons = {}
@@ -1080,6 +1094,8 @@ class MainWindow(QWidget):
         tools.addWidget(self.zoom_label)
         tools.addWidget(self.btn_zoom_in)
         tools.addSpacing(16)
+        tools.addWidget(self.quality_box)
+        tools.addSpacing(8)
         for b in self.layout_buttons.values():
             tools.addWidget(b)
         tools.addWidget(self.btn_full)
@@ -1428,9 +1444,15 @@ class MainWindow(QWidget):
     def _save_view(self):
         try:
             save_view(self.store.dir, {"layout": self.layout_n, "sidebar_open": self.sidebar_open,
-                                       "collapsed": sorted(self.collapsed)})
+                                       "collapsed": sorted(self.collapsed),
+                                       "quality": self.quality})
         except OSError:
             pass  # preferencia de tela: perder nao quebra nada
+
+    def _set_quality(self):
+        self.quality = self.quality_box.currentData()
+        self._save_view()
+        self._update_streams()  # reconecta so quem muda de stream
 
     def _set_layout(self, n):
         self.layout_n = n
@@ -1564,7 +1586,8 @@ class MainWindow(QWidget):
         )
         reduced = (not alone and len(self.tiles) > 1
                    and tile.cam.substream and not tile.sub_failed
-                   and self._small_tile(tile))
+                   and self.quality != "quality"
+                   and (self.quality == "perf" or self._small_tile(tile)))
         if tile.cam.profile == PROFILE_DVRIP:
             return EXTRA if reduced else MAIN
         path = tile.cam.effective_path()

@@ -62,6 +62,30 @@ class QualityTest(unittest.TestCase):
         self.tile.sizes[EXTRA] = (640, 360)
         self.assertEqual(self.wanted(100), MAIN)
 
+    def test_modo_fluidez_sempre_leve_na_grade(self):
+        self.tile.sizes[EXTRA] = (640, 360)
+        self.win.quality = "perf"
+        self.assertEqual(self.wanted(2000), EXTRA)
+
+    def test_modo_qualidade_sempre_principal(self):
+        self.win.quality = "quality"
+        self.assertEqual(self.wanted(50), MAIN)
+
+    def test_seletor_persiste_e_reavalia(self):
+        self.win.quality_box.setCurrentIndex(self.win.quality_box.findData("quality"))
+        self.assertEqual(self.win.quality, "quality")
+        self.assertEqual(ui.load_view(self.win.store.dir)["quality"], "quality")
+        self.win.shutdown()
+        self.win = ui.MainWindow()
+        self.assertEqual(self.win.quality_box.currentData(), "quality")
+
+    def test_modo_invalido_no_arquivo_vira_automatico(self):
+        ui.save_view(self.win.store.dir, {"quality": "xyz"})
+        win = ui.MainWindow()
+        self.assertEqual(win.quality, "auto")
+        win.shutdown()
+        win.deleteLater()
+
     def test_tela_cheia_usa_o_principal(self):
         self.tile.sizes[EXTRA] = (640, 360)
         self.win.expanded = self.tile
