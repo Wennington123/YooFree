@@ -106,6 +106,15 @@ class DialogDefaults(unittest.TestCase):
             dlg = CameraDialog(None, cam=cam)
             self.assertEqual((dlg._profile(), dlg.port.value()), (profile, port))
 
+    def test_enter_saves_and_never_deletes(self):
+        from PySide6.QtWidgets import QPushButton
+        cam = Camera(name="x", host="127.0.0.1", port=DVRIP_PORT, profile=PROFILE_DVRIP)
+        dlg = CameraDialog(None, cam=cam)
+        buttons = {b.text(): b for b in dlg.findChildren(QPushButton)}
+        self.assertFalse(buttons["Excluir"].autoDefault())
+        self.assertFalse(buttons["Excluir"].isDefault())
+        self.assertTrue(buttons["Salvar"].isDefault())
+
 
 if __name__ == "__main__":
     unittest.main()
