@@ -737,6 +737,7 @@ class CameraDialog(QDialog):
         if self.editing:
             delete = QPushButton("Excluir")
             delete.setObjectName("danger")
+            delete.setAutoDefault(False)  # Enter nao pode excluir
             delete.clicked.connect(self._delete)
             row.addWidget(delete)
         row.addStretch(1)
