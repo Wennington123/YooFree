@@ -3,12 +3,12 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>YooFree — sua câmera Yoosee, sem nuvem</title>
-<meta name="description" content="App aberto, sem anúncios e sem nuvem para câmeras Yoosee/GW: Android 7+, Linux x86_64 e macOS. Vídeo 1080p, áudio, PTZ, zoom e gravação direto da rede local.">
+<title>YooFree — sua câmera IP, sem nuvem</title>
+<meta name="description" content="App aberto, sem anúncios e sem nuvem para câmeras Yoosee/GW, O-KAM/VeePai (QC12) e RTSP/ONVIF: Android 7+, Linux x86_64 e macOS. Vídeo 1080p H.264/H.265, áudio, PTZ, zoom e gravação direto da rede local.">
 <link rel="canonical" href="https://yoofree.qd.je/">
 <meta property="og:type" content="website">
 <meta property="og:url" content="https://yoofree.qd.je/">
-<meta property="og:title" content="YooFree — sua câmera Yoosee, sem nuvem">
+<meta property="og:title" content="YooFree — sua câmera IP, sem nuvem">
 <meta property="og:description" content="Android, Linux e macOS. Vídeo 1080p, PTZ, zoom e gravação direto da rede local — sem conta, sem anúncio, sem telemetria.">
 <meta property="og:image" content="https://yoofree.qd.je/assets/shots/promo-1.jpg">
 <meta name="twitter:card" content="summary_large_image">
@@ -25,10 +25,10 @@
   "name": "YooFree",
   "url": "https://yoofree.qd.je/",
   "downloadUrl": "https://github.com/Wennington123/YooFree/releases/latest",
-  "operatingSystem": "Android 7+, Linux",
+  "operatingSystem": "Android 7+, Linux, macOS",
   "applicationCategory": "MultimediaApplication",
   "softwareVersion": "1.1.0",
-  "description": "Cliente aberto para câmeras Yoosee/GW (Gwell) no Android e Linux. Vídeo HEVC 1080p, áudio, PTZ, zoom e gravação local, direto da rede — sem nuvem, conta ou telemetria.",
+  "description": "Cliente aberto para câmeras Yoosee/GW, O-KAM/VeePai (QC12) e RTSP/ONVIF no Android, Linux e macOS. Vídeo HEVC/H.265 ou H.264 1080p, áudio, PTZ, zoom e gravação local, direto da rede — sem nuvem, conta ou telemetria.",
   "offers": { "@type": "Offer", "price": "0", "priceCurrency": "BRL" },
   "license": "https://www.gnu.org/licenses/gpl-3.0.html",
   "sameAs": "https://github.com/Wennington123/YooFree"
@@ -119,8 +119,8 @@
       <div>
         <p class="kicker">Câmera IP · rede local · GPL-3.0</p>
         <h1 id="hero-title">Sua câmera. Sua rede. <em>Sem nuvem.</em></h1>
-        <p class="tagline">O YooFree fala direto com câmeras <strong>Yoosee/GW</strong>: vídeo HEVC 1080p,
-          áudio, PTZ, zoom e gravação. Sem conta, sem anúncio, sem telemetria.</p>
+        <p class="tagline">O YooFree fala direto com câmeras <strong>Yoosee/GW</strong>, <strong>O-KAM/VeePai (QC12)</strong> e câmeras <strong>RTSP/ONVIF</strong>: vídeo H.265 ou H.264 1080p,
+          áudio, PTZ (RTSP ou ONVIF), zoom e gravação. Sem conta, sem anúncio, sem telemetria.</p>
         <div class="cta">
           <a class="btn primary" href="https://github.com/Wennington123/YooFree/releases/download/android-latest/YooFree.apk">
             <svg aria-hidden="true"><use href="#i-download"/></svg>
@@ -152,7 +152,7 @@
         <img src="assets/live-frame.jpg" width="1200" height="675"
              alt="Vídeo HEVC em tela cheia no modo paisagem, com o HUD do app sobreposto">
         <figcaption class="live-foot">
-          <span class="chip live-chip">HEVC 1080p</span>
+          <span class="chip live-chip">H.265 / H.264 1080p</span>
           <span class="chip">G.711</span>
           <span class="chip">LAN direta</span>
           <span class="chip">sem upload</span>
@@ -165,8 +165,8 @@
     <div class="wrap">
       <div class="section-head">
         <h2 id="plataformas-h">O mesmo app no celular e no computador</h2>
-        <p class="sub">O Android é o mais maduro; o Linux roda o mesmo protocolo em um AppImage
-          autocontido. Windows está em desenvolvimento.</p>
+        <p class="sub">O Android é o mais maduro; Linux e macOS rodam o mesmo protocolo em
+          pacotes autocontidos. Windows está em desenvolvimento.</p>
       </div>
       <div class="platforms">
         <article class="platform">
@@ -177,12 +177,12 @@
               <p class="meta">7.0+ · APK · F-Droid</p>
             </div>
           </div>
-          <p>Vídeo, som, PTZ, zoom por gesto, gravação local e modo paisagem com HUD
+          <p>Vídeo, som, PTZ (RTSP ou ONVIF), zoom por gesto, gravação local e modo paisagem com HUD
             que some sozinho. Busca a câmera na rede sem você caçar IP.</p>
           <ul>
             <li>Interface Material 3, tema claro e escuro</li>
-            <li>Zoom de 1x a 5x com dois dedos</li>
-            <li>Grava MP4 sem re-encode no aparelho</li>
+            <li>Busca nas portas 554, 10554 e 10555 e aceita URL RTSP completa</li>
+            <li>Grava MP4 a partir do primeiro IDR, sem re-encode</li>
           </ul>
           <div class="actions">
             <a class="btn primary" href="https://github.com/Wennington123/YooFree/releases/download/android-latest/YooFree.apk">
@@ -220,7 +220,7 @@
             <span class="platform-icon"><svg aria-hidden="true"><use href="#i-apple"/></svg></span>
             <div>
               <h3>macOS</h3>
-              <p class="meta">arm64 e Intel · DMG · 0.2.1</p>
+              <p class="meta">arm64 e Intel · DMG · 0.3.0</p>
             </div>
           </div>
           <p>Arraste para <em>Aplicativos</em>. Já traz Python, PySide6 e FFmpeg; o app não
@@ -252,12 +252,12 @@
         <div class="feature">
           <svg class="i" aria-hidden="true"><use href="#i-video"/></svg>
           <h3>Vídeo ao vivo</h3>
-          <p>HEVC/H.265 1080p pelo RTSP da câmera, decodificado em hardware.</p>
+          <p>HEVC/H.265 ou H.264/AVC 1080p pelo RTSP da câmera, com codec lido do SDP e decodificação em hardware.</p>
         </div>
         <div class="feature">
           <svg class="i" aria-hidden="true"><use href="#i-move"/></svg>
           <h3>PTZ</h3>
-          <p>Setas para mover a câmera, com modo invertido para instalação de cabeça pra baixo.</p>
+          <p>Setas para mover a câmera, com modo invertido e escolha Automático/RTSP/ONVIF (ContinuousMove com fallback RTSP).</p>
         </div>
         <div class="feature">
           <svg class="i" aria-hidden="true"><use href="#i-zoom"/></svg>
@@ -277,7 +277,7 @@
         <div class="feature">
           <svg class="i" aria-hidden="true"><use href="#i-radar"/></svg>
           <h3>Busca na rede</h3>
-          <p>Varre a sub-rede na porta 554 e lista as câmeras encontradas.</p>
+          <p>Varre a sub-rede nas portas 554, 10554 e 10555 (Yoosee/GW, O-KAM/VeePai/QC12) e lista as câmeras encontradas.</p>
         </div>
       </div>
       <div class="extras" aria-label="Extras">
@@ -285,7 +285,8 @@
         <span class="chip">HUD auto-oculto</span>
         <span class="chip">tema claro/escuro</span>
         <span class="chip">português e inglês</span>
-        <span class="chip">sem permissões além de rede</span>
+        <span class="chip">sem localização nem armazenamento</span>
+        <span class="chip">notificação só com aviso opt-in</span>
       </div>
     </div>
   </section>
@@ -337,7 +338,7 @@
             </a>
             <a class="store" href="https://f-droid.org/packages/br.yoofree.app/">
               <img src="assets/store-fdroid.svg" alt="">
-              <span class="txt"><h4>F-Droid</h4><p>Build reprodutível e atualização pelo app.</p></span>
+              <span class="txt"><h4>F-Droid</h4><p>Build reprodutível; a loja pode demorar a receber a versão nova.</p></span>
               <span class="badge">livre</span>
             </a>
             <a class="store" href="https://zapstore.dev/apps/br.yoofree.app">
@@ -378,7 +379,7 @@ chmod +x YooFree-x86_64.AppImage
 
         <div class="dl-col" id="baixar-macos">
           <h3>macOS</h3>
-          <p class="meta">arm64 e Intel · DMG 0.2.1</p>
+          <p class="meta">arm64 e Intel · DMG 0.3.0</p>
           <pre><code><span class="c"># Apple Silicon (M1 pra cima)</span>
 curl -fLO https://github.com/Wennington123/YooFree/releases/download/desktop-latest/YooFree-arm64.dmg
 open YooFree-arm64.dmg        <span class="c"># arraste para Aplicativos</span></code></pre>
@@ -408,7 +409,7 @@ open YooFree-arm64.dmg        <span class="c"># arraste para Aplicativos</span><
       <div class="quiet-grid">
         <div class="quiet">
           <h3>Sem nuvem</h3>
-          <p>A conexão é direta com a câmera, em <code>IP:554</code>. Nada sai da sua rede.</p>
+          <p>A conexão é direta com a câmera (RTSP/ONVIF, na sua rede local: portas 554, 10554/10555 ou a URL que você informar). O vídeo não sai da sua rede.</p>
         </div>
         <div class="quiet">
           <h3>Sem conta</h3>
@@ -416,13 +417,13 @@ open YooFree-arm64.dmg        <span class="c"># arraste para Aplicativos</span><
         </div>
         <div class="quiet">
           <h3>Sem telemetria</h3>
-          <p>Sem analytics, sem anúncio, sem relatório automático. A única consulta externa é o botão <em>Verificar atualização</em>, quando você toca nele.</p>
+          <p>Sem analytics, sem anúncio, sem relatório automático. No Android, o GitHub só é consultado no botão <em>Verificar atualização</em> ou, se você <strong>ligar</strong> o aviso de release (desligado por padrão), uma vez ao dia. No desktop o aviso consulta no máximo 1×/24 h e pode ser desligado no menu; ele nunca baixa nem instala nada.</p>
         </div>
       </div>
       <div style="margin-top:26px;display:flex;gap:20px;align-items:center;flex-wrap:wrap">
         <a href="https://www.virustotal.com/gui/file/dc0d863e2f88fdf7470e6d956356f8de00d6a6839c5d248689a212a05391a54b"><img src="assets/virustotal-1.0.16.jpg" alt="VirusTotal: 0 de 67 detecções" style="width:210px;border-radius:16px;border:1px solid var(--line)"></a>
         <p class="req" style="margin:0">APK 1.0.16 verificado no VirusTotal (última verificação pública): <strong>0 de 67</strong> detecções.<br>
-          <code>SHA-256 1.0.19: 90fc0646a931fa6b…0f141</code><br>
+          <code>SHA-256 1.1.0: 807d4eeeb253d40a47ab8f9e1d3c5c9641fea487c81e714877207824069a22ed</code><br>
           <a href="https://www.virustotal.com/gui/file/dc0d863e2f88fdf7470e6d956356f8de00d6a6839c5d248689a212a05391a54b">Ver o relatório completo →</a></p>
       </div>
       <p class="req" style="margin-top:22px"><a href="privacidade.html">Ler a política de privacidade completa →</a></p>
@@ -438,12 +439,13 @@ open YooFree-arm64.dmg        <span class="c"># arraste para Aplicativos</span><
       </div>
       <ul class="roadmap">
         <li class="done"><span class="state">feito</span><span><b>Áudio G.711, zoom por gesto, busca automática</b> e interface Material 3 com modo paisagem e HUD auto-oculto.</span></li>
-        <li class="done"><span class="state">feito</span><span><b>App para Linux</b> em AppImage: PTZ, zoom, girar, gravar, senha Digest, keepalive e reconexão.</span></li>
-        <li class="done"><span class="state">feito</span><span><b>App para macOS</b> em <code>.dmg</code> para Apple Silicon e Intel, com o mesmo cliente RTSP.</span></li>
-        <li class="now"><span class="state">agora</span><span><b>Eventos de movimento via ONVIF</b> — precisa de captura em hardware para validar.</span></li>
-        <li><span class="state">próximo</span><span><b>PTZ pelo protocolo nativo (DVRIP)</b>, como os apps oficiais das câmeras.</span></li>
+        <li class="done"><span class="state">feito</span><span><b>Android 1.1.0</b>: codec pelo SDP, ONVIF PTZ com fallback, O-KAM/VeePai/QC12, diagnóstico v2, gravação no IDR, dica de bateria e aviso de release opt-in.</span></li>
+        <li class="done"><span class="state">feito</span><span><b>App para Linux</b> em AppImage (0.2.1): PTZ, zoom, girar, gravar, senha Digest, keepalive e reconexão.</span></li>
+        <li class="done"><span class="state">feito</span><span><b>App para macOS 0.3.0</b> em <code>.dmg</code> para Apple Silicon e Intel, com grade multi-câmera e XMEye/iCSee.</span></li>
+        <li class="now"><span class="state">agora</span><span><b>Multi-câmera no Android e gravação em segundo plano</b> (1.2.0).</span></li>
+        <li><span class="state">próximo</span><span><b>PTZ pelo protocolo nativo (DVRIP)</b> e leitura do cartão SD, como os apps oficiais das câmeras.</span></li>
         <li><span class="state">próximo</span><span><b>Acesso remoto</b>: o estudo concluiu que VPN é a rota confiável hoje.</span></li>
-        <li><span class="state">futuro</span><span><b>Windows</b> e empacotamento Flatpak para o Linux.</span></li>
+        <li><span class="state">futuro</span><span><b>Eventos de movimento via ONVIF</b>, Windows e empacotamento Flatpak para o Linux.</span></li>
       </ul>
     </div>
   </section>
@@ -484,7 +486,7 @@ open YooFree-arm64.dmg        <span class="c"># arraste para Aplicativos</span><
       <a href="https://ko-fi.com/wenningtondaquino">Ko-fi</a>
     </nav>
     <div>
-      <p class="versions">Android 1.1.0 · Linux 0.2.1 · GPL-3.0-or-later</p>
+      <p class="versions">Android 1.1.0 · macOS 0.3.0 · Linux 0.2.1 · GPL-3.0-or-later</p>
       <p>Projeto independente, sem vínculo com Yoosee ou Gwell. Use apenas em câmeras suas.</p>
       <p>Contato: <a href="mailto:wenningtondiasx25@gmail.com">wenningtondiasx25@gmail.com</a></p>
     </div>

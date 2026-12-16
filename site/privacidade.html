@@ -19,19 +19,20 @@
 
 <div class="wrap">
   <div class="doc">
-    <p class="updated">Em vigor desde 24 de outubro de 2026.</p>
+    <p class="updated">Em vigor desde 24 de outubro de 2026 · atualizada em 16 de dezembro de 2026 (aviso de release opt-in e diagnóstico v2).</p>
 
-    <p class="lead">Resumo em uma frase: <strong>o YooFree não coleta dados pessoais.</strong> O app fala apenas com a câmera que você indicar, na sua própria rede.</p>
+    <p class="lead">Resumo em uma frase: <strong>o YooFree não coleta dados pessoais.</strong> O app fala apenas com a câmera que você indicar, na sua própria rede; a única consulta externa é a verificação de atualização no GitHub, opcional no Android e ligada por padrão no desktop.</p>
 
     <h2>O aplicativo Android</h2>
 
     <h3>O que ele acessa</h3>
     <ul>
-      <li>Conexões de rede com o <strong>endereço IP da câmera</strong> que você informa (RTSP, porta 554, e TCP/UDP auxiliares da própria câmera);</li>
-      <li>A sua rede local, apenas para <strong>descobrir câmeras</strong> quando você toca em “Buscar” (varredura da sub-rede na porta 554);</li>
-      <li>Armazenamento do próprio app, para <strong>gravar os vídeos</strong> que você mandar gravar.</li>
+      <li>Conexões de rede com o <strong>endereço IP da câmera</strong> que você informa (RTSP nas portas 554, 10554 ou 10555, ONVIF na porta 5000 e TCP/UDP auxiliares da própria câmera);</li>
+      <li>A sua rede local, apenas para <strong>descobrir câmeras</strong> quando você toca em “Buscar” (varredura da sub-rede nas portas 554, 10554 e 10555);</li>
+      <li>Armazenamento do próprio app, para <strong>gravar os vídeos</strong> que você mandar gravar e guardar o log de diagnóstico local;</li>
+      <li>Notificações, apenas se você <strong>ligar</strong> o aviso de release (desligado por padrão); nesse caso o app verifica uma vez por dia se há versão nova no GitHub e abre o APK no navegador quando você toca na notificação.</li>
     </ul>
-    <p>As permissões declaradas no APK são apenas: <code>INTERNET</code>, <code>ACCESS_NETWORK_STATE</code> e <code>ACCESS_WIFI_STATE</code>. Não há acesso a contatos, localização, microfone, câmera do celular, armazenamento externo amplo ou identificadores de publicidade.</p>
+    <p>As permissões declaradas no APK são: <code>INTERNET</code>, <code>ACCESS_NETWORK_STATE</code>, <code>ACCESS_WIFI_STATE</code> e <code>POST_NOTIFICATIONS</code>. A permissão de notificação só é pedida ao ativar o aviso de release e o app não instala APKs sozinho. Não há acesso a contatos, localização, microfone, câmera do celular, armazenamento externo amplo ou identificadores de publicidade.</p>
 
     <h3>O que não acontece</h3>
     <ul>

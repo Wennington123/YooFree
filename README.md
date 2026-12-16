@@ -1,7 +1,6 @@
 # YooFree
 
-Cliente **aberto e sem anúncios** para câmeras **Yoosee / GW (Gwell)**, para
-**Android 7+**, **Linux** (x86_64) e **macOS** (Apple Silicon e Intel).
+Cliente **aberto e sem anúncios** para câmeras **Yoosee / GW (Gwell)**, **O‑KAM / VeePai (QC12)** e câmeras com **RTSP/ONVIF**, para **Android 7+**, **Linux** (x86_64) e **macOS** (Apple Silicon e Intel).
 
 Fala direto com a câmera na sua rede local: **sem nuvem, sem conta, sem IA,
 sem telemetria**. Só você e a sua câmera.
@@ -64,13 +63,14 @@ sem telemetria**. Só você e a sua câmera.
 |---|---|---|
 | **Android** 7+ | `YooFree-1.1.0.apk` (assinado) | [APK direto](../../releases/download/android-latest/YooFree.apk) · [F-Droid](https://f-droid.org/packages/br.yoofree.app/) · [Zapstore](https://zapstore.dev/apps/br.yoofree.app) · [Komi Store](https://github-store.org/app?repo=Wennington123/YooFree) · [RepoStore](https://repostore.in/) |
 | **Linux** x86_64 | `YooFree-x86_64.AppImage` 0.2.1 (sem root, 116 MB) | [AppImage direto](../../releases/download/desktop-latest/YooFree-x86_64.AppImage) · [tar.gz + install.sh](../../releases/download/desktop-latest/yoofree-desktop.tar.gz) |
-| **macOS** Apple Silicon | `YooFree-arm64.dmg` 0.2.1 (M1/M2/M3/M4) | [DMG direto](../../releases/download/desktop-latest/YooFree-arm64.dmg) · [.zip](../../releases/download/desktop-latest/YooFree-arm64.zip) |
-| **macOS** Intel | `YooFree-x86_64.dmg` 0.2.1 | [DMG direto](../../releases/download/desktop-latest/YooFree-x86_64.dmg) · [.zip](../../releases/download/desktop-latest/YooFree-x86_64.zip) |
+| **macOS** Apple Silicon | `YooFree-arm64.dmg` 0.3.0 (M1/M2/M3/M4) | [DMG direto](../../releases/download/desktop-latest/YooFree-arm64.dmg) · [.zip](../../releases/download/desktop-latest/YooFree-arm64.zip) |
+| **macOS** Intel | `YooFree-x86_64.dmg` 0.3.0 | [DMG direto](../../releases/download/desktop-latest/YooFree-x86_64.dmg) · [.zip](../../releases/download/desktop-latest/YooFree-x86_64.zip) |
 | **Windows** | 🚧 em desenvolvimento | [acompanhe](#todo) |
 | **iOS** | 🚧 em desenvolvimento | [acompanhe](#todo) |
 
-As versões são publicadas separadas por plataforma: tags `v1.0.x` (Android) e
-`desktop-v0.x` (Linux e macOS). Os links acima apontam para os aliases
+As versões são publicadas separadas por plataforma: tags `v1.x` (Android) e
+`desktop-v0.x` (Linux e macOS). No momento o macOS está na 0.3.0 e o Linux
+publicado segue na 0.2.1; os links acima apontam para os aliases
 `android-latest` e `desktop-latest`, que são atualizados a cada release — a
 versão exata fica na página da release.
 
@@ -83,26 +83,28 @@ versão exata fica na página da release.
 > **OpenAPK** e **IzzyOnDroid** seguem em revisão — os links entram aqui assim
 > que aprovarem.
 
-Todas as versões fazem a mesma coisa:
+Todas as versões têm o mesmo núcleo (vídeo, PTZ, zoom, girar e gravação local):
 
 - 📹 **Vídeo ao vivo** HEVC/H.265 ou H.264/AVC, até 1080p, direto da câmera
 - 🔁 **Reconexão automática**: se a conexão cair, o app tenta de novo sozinho
   (2s a 10s de espera, até 5 tentativas) sem você tocar em nada
-- 🕹️ **PTZ**: mover a câmera (cima / baixo / esquerda / direita) — toque dá um passo, **segurar move continuamente** e soltar para
+- 🕹️ **PTZ**: mover a câmera (cima / baixo / esquerda / direita) — toque dá um passo, **segurar move continuamente** e soltar para; no Android, ONVIF `ContinuousMove` com fallback RTSP
 - 🔍 **Zoom**: `−` / `+` segurado manda o **zoom da câmera** (ótico/digital do firmware); pinça de dois dedos é o zoom digital de 1x a 5x da tela (toque duplo volta pro 1x)
-- 🎥 **Gravação local** em MP4 (sem re-encode, sem nuvem)
+- 🎥 **Gravação local** em MP4 (sem re-encode, sem nuvem; no Android começa no primeiro IDR)
 - 🔄 **Girar** a imagem em 90° (útil se a câmera estiver "de cabeça pra baixo")
 - 💡 **Tela sempre ativa** enquanto assiste — não apaga por inatividade durante a transmissão
 - 🌐 **Português e inglês**: o inglês é o padrão (fallback) e o português (Brasil) entra automaticamente quando o sistema está em português — escolha também por app em *Configurações do Android → Apps → YooFree → Idioma*
-- 🎛️ **Configurações**: tema (sistema/claro/escuro), inverter comandos PTZ, glossário dos termos e apoio ao projeto
+- 🎛️ **Configurações (Android, em tela cheia)**: tema, inverter PTZ, protocolo PTZ (Automático/RTSP/ONVIF), aviso de release opt-in, diagnóstico/exportar relatório, otimização de bateria, glossário e apoio ao projeto
 - 🎨 **Interface Material 3**: tema claro/escuro, cores tonais, ícones do sistema e transições suaves; o vídeo ocupa a tela toda no modo paisagem (barras do sistema escondidas)
 
 O Android ainda tem **modo paisagem** com HUD que **some sozinho** e volta com
 um toque na tela, **zoom por gesto** de dois dedos, **som** da câmera, **busca
-automática** da câmera na rede e **relatório de falhas** que sobrevive ao app
-ser fechado. O desktop Linux tem PTZ, zoom (1x–5x), girar, gravar, senha RTSP
-(Digest) e keepalive de 10s; lá o IP da câmera é digitado e o som ainda não está
-implementado.
+automática** da câmera na rede (portas 554, 10554 e 10555), **URL RTSP completa**
+(`rtsp://usuário:senha@host:porta/caminho`), **diagnóstico v2** que sobrevive ao
+app ser fechado e **dica de economia de bateria** após quedas repetidas. O
+desktop (macOS 0.3.0 com grade multi‑câmera e XMEye/iCSee; Linux 0.2.1) tem PTZ,
+zoom (1x–5x), girar, gravar, senha RTSP (Digest) e keepalive de 10s; lá o IP é
+digitado e o som ainda não está implementado.
 
 ## Pré-requisitos
 
@@ -132,8 +134,8 @@ implementado.
 > em diante é assinada com chave de release, e o Android não deixa instalar por
 > cima de uma build com assinatura diferente.
 >
-> Da 0.7 em diante (inclusive todas as 1.0.x) a atualização vai por cima, sem
-> perder configurações — a chave de assinatura é a mesma.
+> Da 0.7 em diante (inclusive todas as 1.0.x e 1.1.x) a atualização vai por cima,
+> sem perder configurações — a chave de assinatura é a mesma.
 
 ### Linux
 
@@ -182,8 +184,8 @@ open /Applications/YooFree.app
 ```
 
 Na primeira conexão o macOS pergunta se o YooFree pode acessar a **rede local**
-— é por aí que ele fala com a câmera (`IP:554`). Sem essa permissão o vídeo não
-chega.
+— é por aí que ele fala com a câmera (`IP:554` ou a porta/URL da sua câmera).
+Sem essa permissão o vídeo não chega.
 
 Pela linha de comando (já conectando):
 
@@ -200,7 +202,7 @@ open -a YooFree --args --host 192.168.1.2
 
 | Ação | Como |
 |---|---|
-| **PTZ** | Setas na dock: toque = um passo, segurar = mover contínuo, soltar = parar (inverta o sentido em *Configurações → inverter PTZ*) |
+| **PTZ** | Setas na dock: toque = um passo, segurar = mover contínuo, soltar = parar (inverta o sentido em *Configurações → inverter PTZ*; escolha Automático/RTSP/ONVIF em *Protocolo PTZ*) |
 | **Zoom** | Segurar `−` / `+` = zoom da câmera; toque = passo do zoom digital — pinça de dois dedos também, toque duplo alterna 1x ↔ 2x |
 | **Mover o enquadramento** | Arraste com dois dedos depois do zoom |
 | **Girar** | Botão de girar (90° por toque) |
@@ -212,13 +214,13 @@ open -a YooFree --args --host 192.168.1.2
 ### Onde ficam as gravações
 
 `Android/data/br.yoofree.app/files/YooFree/` no celular. O arquivo é um MP4
-H.265 escrito direto do stream — sem re-encode, então a qualidade é a mesma da
-câmera e a gravação não gasta CPU.
+H.265 ou H.264 escrito direto do stream — sem re-encode, então a qualidade é a
+mesma da câmera e a gravação não gasta CPU.
 
 ### Descobrir o IP da câmera
 
-O jeito mais fácil: **toque em `Buscar`** no app — ele varre o seu Wi‑Fi e lista
-as câmeras encontradas.
+O jeito mais fácil: **toque em `Buscar`** no app — ele varre o seu Wi‑Fi nas
+portas 554, 10554 e 10555 e lista as câmeras encontradas.
 
 Se preferir na mão:
 
@@ -235,8 +237,26 @@ Se preferir na mão:
 Normalmente não. O YooFree conecta sem senha na maioria das firmwares (o SETUP
 vai direto, sem DESCRIBE). Algumas firmwares desafiam o `DESCRIBE` e fecham a
 conexão se o SETUP chegar sem autenticação — nessas, informe a senha no app
-(HTTP Digest, usuário padrão `admin`). Se aparecer "a câmera fechou a conexão",
-tente preencher o campo de senha (Android e desktop).
+(HTTP Digest ou Basic, usuário padrão `admin`). Também dá para digitar a URL
+completa: `rtsp://usuário:senha@IP:porta/caminho`. Se aparecer "a câmera fechou
+a conexão", tente preencher o campo de senha (Android e desktop).
+
+**Minha câmera O‑KAM / VeePai / QC12 conecta mas não mostra imagem. O que fazer?**
+Essa linha usa portas e caminhos próprios. No app oficial da câmera, ative a
+opção de **senha em texto puro** (*Plaintext password*) e defina uma senha. No
+YooFree, digite `IP:10554` com a senha (o app testa `tcp/av0_0` e os demais
+presets) ou a URL completa — por exemplo,
+`rtsp://admin:senha@192.168.1.50:10554/tcp/av0_0` (principal),
+`.../tcp/av0_1` (substream) ou `IP:10555/tcp/av0_0` (segunda lente). Se o
+stream principal for pesado, tente o substream. Câmeras a bateria podem dormir
+e não entregar RTSP até acordar; vale testar a URL antes no VLC.
+
+**O app pede permissão de notificação? Para quê?**
+Só se você **ligar** o aviso de release em *Configurações*. Ele fica desligado
+por padrão; ao ligar no Android 13+ o sistema pede `POST_NOTIFICATIONS`. A
+verificação é diária via `JobScheduler` e só abre o APK no navegador — o app
+não instala nada sozinho. Sem o aviso ligado, nenhuma verificação em segundo
+plano acontece. O app não pede localização, microfone nem armazenamento.
 
 **Aparece "app não instalado". O que fazer?**
 Quase sempre é permissão de instalação ou download incompleto. O caminho mais
@@ -253,7 +273,8 @@ antes (a assinatura mudou). E não instale uma versão mais antiga por cima de u
 mais nova: o Android recusa o downgrade com a mesma mensagem.
 
 **Fala com a nuvem da Yoosee?**
-Não. A conexão é direta (`IP:554`), na sua rede local.
+Não. A conexão é direta com a câmera (RTSP/ONVIF), na sua rede local. A única
+consulta externa é a verificação de atualização descrita em *Segurança*.
 
 **E as gravações na nuvem (eventos de movimento)?**
 Aí entra o "premium" do app oficial: são clipes que a câmera manda pra nuvem da
@@ -277,8 +298,9 @@ RTSP exigir senha, informe no campo de senha.
 Porque essas câmeras **não falam RTSP padrão**: o `DESCRIBE` responde
 `400 Bad Request` quando o cliente manda autenticação, então players prontos
 (VLC, ffmpeg, ExoPlayer, GStreamer) não conseguem ler o SDP. O YooFree faz o
-mínimo que a câmera aceita (`SETUP` + `PLAY`, e `SET_PARAMETER` para PTZ) e
-depacketiza HEVC e H.264 na mão.
+mínimo que a câmera aceita (`SETUP` + `PLAY`; PTZ por `SET_PARAMETER` e, quando
+o firmware ignora o 200 OK, ONVIF `ContinuousMove`) e depacketiza HEVC e H.264
+na mão. Para outras câmeras, aceita URL RTSP completa e caminhos O‑KAM/VeePai.
 
 **Por que o Android não usa o MediaMuxer?**
 Porque em vários aparelhos (ex.: Samsung) o `MediaMuxer` **crasha nativamente**
@@ -293,15 +315,18 @@ simultâneas). Suporte a múltiplas câmeras está nos planos.
 Se a câmera travar ou a imagem ficar preta, abra *Configurações → Diagnóstico →
 Enviar relatório de falhas*. O app monta um relato com versão, modelo do
 aparelho, versão do Android e os últimos eventos da sessão, e abre uma issue no
-GitHub já preenchida — você só confere e envia.
+GitHub já preenchida — você só confere e envia. Quando não há nenhuma sessão
+registrada, ele avisa antes de abrir a issue; o relatório também pode ser salvo
+em arquivo pelo seletor do sistema (`last_report.txt`).
 
-O que ele registra:
+O que ele registra (diagnóstico v2):
 
-- conexão, quedas e tentativas de reconexão (com o intervalo de cada uma)
-- `payloadType` do primeiro pacote de vídeo e se o stream é **HEVC/H.265** ou **H.264/AVC**
-- se o vídeo parou de chegar com o socket ainda aberto
-- erros do decodificador e reconfigurações de superfície
-- o resultado do SETUP/DESCRIBE quando a câmera recusa a conexão
+- conexão, endereço/porta/caminho usados (senha redigida), modo PTZ, quedas e reconexões
+- SDP: trilhas, `rtpmap`, `fmtp`, payload types de vídeo/áudio, codec e se o CSD veio do SDP ou do fluxo
+- origem da decisão do codec (SDP, probe ou palpite), reversões e primeiro pacote/access unit/quadro
+- decoder: mime, codec escolhido, hardware/software, tentativas, erros e watchdog
+- tela ligada/desligada, Doze, otimização de bateria, Wi‑Fi (RSSI/link) e primeiro quadro
+- resultado do SETUP/DESCRIBE e respostas de PTZ/ONVIF por toque (duração, CSeq/HTTP, STOP)
 
 O que ele **não** registra: senha (nunca entra no log), imagem da câmera ou
 qualquer dado de identidade. O histórico fica em
@@ -383,6 +408,8 @@ Há testes unitários de JVM em `app/src/test/`:
   decoder não receba lixo
 - `CodecProbeTest` — detecção de H.264 vs H.265 pelos primeiros pacotes RTP
 - `AvcDepacketizerTest` — remontagem dos NALs H.264 (FU-A e STAP-A)
+- `SdpParserTest` — `rtpmap`, `sprop-parameter-sets`, codec e payload types do SDP
+- `NetAddressTest` — validação de `IP`, `IP:porta` e URL RTSP completa
 
 ```bash
 ./gradlew testDebugUnitTest
@@ -392,7 +419,7 @@ O CI roda isso antes de gerar o APK. Não há testes instrumentados no momento.
 
 ### Publicando uma release
 
-As duas plataformas versionam separado; cada workflow atualiza seu alias rolling
+Android e desktop versionam separado; cada workflow atualiza seu alias rolling
 (`android-latest` / `desktop-latest`), então os links de download do README e do
 site nunca mudam.
 
@@ -401,11 +428,12 @@ site nunca mudam.
 # depois:
 gh workflow run build.yml -f release_tag=v1.1.0
 
-# Desktop Linux: bump desktop/yoofree/__init__.py antes, tag desktop-v0.2.2
-gh workflow run desktop-linux.yml -f release_tag=desktop-v0.2.2
+# Desktop Linux: bump desktop/yoofree/__init__.py antes, tag desktop-v0.3.1
+# (hoje o workflow desktop-linux é manual-only, para focar Android/macOS)
+gh workflow run desktop-linux.yml -f release_tag=desktop-v0.3.1
 
 # Desktop macOS: publica arm64 (.dmg/.zip) e x86_64 na mesma tag
-gh workflow run desktop-macos.yml -f release_tag=desktop-v0.2.2
+gh workflow run desktop-macos.yml -f release_tag=desktop-v0.3.1
 ```
 
 O F-Droid pega a versão nova sozinho: o metadata em `fdroiddata` usa
@@ -418,8 +446,8 @@ o bot do F-Droid abre o commit com o `versionCode` novo.
 app/          app Android (Kotlin + Compose)
   .../diag/       log de eventos e montagem do relatório de falhas
   .../media/      decoder HEVC/H.264, áudio G.711, muxer MP4
-  .../net/        busca de câmeras na rede local (LanScanner)
-  .../rtsp/       cliente RTSP, depacketizers HEVC/H.264, detecção de codec
+  .../net/        LanScanner, NetAddress, OnvifPtz, UpdateChecker/Scheduler/JobService
+  .../rtsp/       cliente RTSP, SdpParser, depacketizers HEVC/H.264, CodecProbe
   .../ui/         tema e telas (Compose)
   src/test/       testes unitários de JVM
 desktop/      app desktop (Python + PySide6)
@@ -430,7 +458,7 @@ site/         página oficial (GitHub Pages)
 docs/         pesquisa de protocolo (engenharia reversa dos apps oficiais)
 fastlane/     metadata de loja (changelogs por versão, em en-US e pt-BR)
 scripts/      toolchain Android local
-.github/      workflows (APK assinado, desktop Linux e Pages)
+.github/      workflows (APK assinado, desktop Linux/macOS e Pages)
 ```
 
 ### Testes locais (Waydroid)
@@ -557,11 +585,11 @@ Pelo Ko-fi dá pra apoiar com cartão ou PayPal, com valor livre:
   falar com servidores na nuvem que não são necessários pra nada aqui.
 - Use apenas em câmeras **suas**.
 
-**Verificação do APK:** a última versão checada publicamente foi a 1.0.16 —
-**0 de 67** mecanismos no VirusTotal, SHA-256:
-`dc0d863e2f88fdf7470e6d956356f8de00d6a6839c5d248689a212a05391a54b`. A 1.0.19
+**Verificação do APK:** a última versão checada publicamente no VirusTotal foi a
+1.0.16 — **0 de 67** mecanismos, SHA-256:
+`dc0d863e2f88fdf7470e6d956356f8de00d6a6839c5d248689a212a05391a54b`. A **1.1.0**
 sai do mesmo workflow, a partir deste repositório — SHA-256:
-`90fc0646a931fa6b1de2e4bfefc09a54e6a4af5b3b01a3e9e76db3d041e0f141`.
+`807d4eeeb253d40a47ab8f9e1d3c5c9641fea487c81e714877207824069a22ed`.
 Confira o arquivo baixado com `sha256sum YooFree.apk`.
 
 <a href="https://www.virustotal.com/gui/file/dc0d863e2f88fdf7470e6d956356f8de00d6a6839c5d248689a212a05391a54b"><img src="assets/virustotal-1.0.16.jpg" width="320" alt="VirusTotal: 0 de 67 detecções"></a>
