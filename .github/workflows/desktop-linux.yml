@@ -1,18 +1,10 @@
 name: desktop-linux
 
 # AppImage + tar.gz do cliente desktop (Linux). O Android fica no build.yml.
+# Manual por enquanto: foco atual e Android + macOS, e o mantenedor e dev solo.
+# Rode com workflow_dispatch quando for mexer no Linux ou publicar uma release;
+# para voltar a buildar em push/PR, restaure os gatilhos abaixo.
 on:
-  push:
-    branches: [ main ]
-    paths:
-      - 'desktop/**'
-      - 'assets/**'
-      - '.github/workflows/desktop-linux.yml'
-  pull_request:
-    paths:
-      - 'desktop/**'
-      - 'assets/**'
-      - '.github/workflows/desktop-linux.yml'
   workflow_dispatch:
     inputs:
       release_tag:
@@ -22,6 +14,10 @@ on:
 
 permissions:
   contents: write
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name != 'workflow_dispatch' }}
 
 jobs:
   linux:
