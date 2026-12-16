@@ -10,18 +10,21 @@ from dataclasses import replace
 from pathlib import Path
 
 from PySide6.QtCore import (
+    QEvent,
     QMimeData,
     QRect,
     QObject,
     QPointF,
     QRectF,
     QSize,
+    QUrl,
     QTimer,
     Qt,
     Signal,
 )
 from PySide6.QtGui import (
     QColor,
+    QDesktopServices,
     QDrag,
     QFont,
     QIcon,
@@ -54,6 +57,7 @@ from PySide6.QtWidgets import (
 )
 
 from . import vault
+from . import __version__, update
 from .cameras import Camera, CameraStore, load_view, save_view
 from .hevc import HevcDepacketizer
 from .muxer import Mp4Muxer
@@ -108,7 +112,11 @@ QFrame#bar QPushButton#primary { background: #7C6CF0; color: #FFFFFF; min-width:
 QFrame#bar QPushButton#primary:hover { background: #8E80F5; }
 QFrame#bar QPushButton#danger { color: #FF8A8A; }
 QFrame#bar QPushButton#square { padding: 0; min-width: 32px; max-width: 32px; font-size: 16px; }
+QFrame#bar QPushButton#wide { padding: 0 10px; min-width: 44px; font-size: 13px; }
 QFrame#bar QCheckBox { spacing: 8px; }
+QPushButton#version { border: none; background: transparent; color: #9BB0C4;
+    text-align: left; padding: 4px 2px; font-size: 12px; }
+QPushButton#version[update="true"] { color: #7CC4FF; font-weight: 600; }
 QLabel#muted, QLabel#status { color: #9BB0C4; }
 QLabel#title { font-size: 15px; font-weight: 700; }
 QFrame#bar QLineEdit[alert="true"] { border: 2px solid #F5A524; }
@@ -162,7 +170,28 @@ BADGES = {
 }
 AUTH_KINDS = (NEED_PASSWORD, AUTH_FAILED)
 SIDEBAR_OPEN, SIDEBAR_CLOSED = 230, 56
-LAYOUTS = (1, 4, 9, 16)
+LAYOUTS = (0, 1, 4, 9, 16)  # 0 = automatico
+AUTO_MIN_WIDTH = 320        # menor largura de quadro aceita no automatico
+VIDEO_ASPECT = 16 / 9
+
+
+def auto_shape(count, width, height, min_width=AUTO_MIN_WIDTH, aspect=VIDEO_ASPECT):
+    """(colunas, linhas, por_pagina) que dao o maior quadro para count cameras
+    na area width x height. Se nem o melhor chega a min_width, divide em paginas."""
+    def best(k):
+        out = None
+        for cols in range(1, k + 1):
+            rows = math.ceil(k / cols)
+            fit = min(width / cols, height / rows * aspect)
+            key = (round(fit, 3), -(cols * rows - k), -abs(cols / rows - width / height))  # maior quadro, menos vagas, forma da area
+            if out is None or key > out[0]:
+                out = (key, cols, rows)
+        return out
+    count = max(count, 1)
+    for k in range(count, 0, -1):
+        key, cols, rows = best(k)
+        if key[0] >= min_width or k == 1:
+            return cols, rows, k
 CAMERA_MIME = "application/x-yoofree-camera"  # arrastar quadro: leva o id
 MAX_LENSES = 8  # ChannelNum absurdo nao vira centenas de quadros
 
@@ -770,6 +799,7 @@ class CameraDialog(QDialog):
         if self.editing:
             delete = QPushButton("Excluir")
             delete.setObjectName("danger")
+            delete.setAutoDefault(False)  # Enter nao pode excluir
             delete.clicked.connect(self._delete)
             row.addWidget(delete)
         row.addStretch(1)
@@ -934,6 +964,8 @@ class CameraDialog(QDialog):
 
 
 class MainWindow(QWidget):
+    _update_done = Signal(object, bool)  # (versao, url) ou None, pedido manual
+
     def __init__(self, host=None, password="", profile=PROFILE_YOOSEE, path=None,
                  port=554, store=None):
         super().__init__()
@@ -950,7 +982,8 @@ class MainWindow(QWidget):
         self.links = {}
         self._old_links = []
         view = load_view(self.store.dir)
-        self.layout_n = view.get("layout") if view.get("layout") in LAYOUTS else 4
+        self.layout_n = view.get("layout") if view.get("layout") in LAYOUTS else 0
+        self._shape = None  # (por_pagina, colunas) do automatico, p/ reagir so se mudar
         self.collapsed = set(view.get("collapsed") or [])
         self._sidebar_shape, self._items = None, {}
         self.page = 0
@@ -981,6 +1014,18 @@ class MainWindow(QWidget):
         self.cam_list.customContextMenuRequested.connect(self._list_menu)
         side.addLayout(side_top)
         side.addWidget(self.cam_list, 1)
+        self.version_btn = QPushButton()
+        self.version_btn.setObjectName("version")
+        self.version_btn.setFlat(True)
+        self.version_btn.setCursor(Qt.PointingHandCursor)
+        self.version_btn.setContextMenuPolicy(Qt.CustomContextMenu)
+        self.version_btn.clicked.connect(self._version_clicked)
+        self.version_btn.customContextMenuRequested.connect(self._version_menu)
+        side.addWidget(self.version_btn)
+        self.check_updates = view.get("check_updates") is not False
+        self.update_info = self._stored_update(view)
+        self._update_done.connect(self._on_update_done)
+        self._update_msg = ""
         self.sidebar_open = view.get("sidebar_open") is not False
         saved = view.get("quality")
         self.quality = saved if saved in {m[0] for m in QUALITY_MODES} else "auto"
@@ -995,10 +1040,13 @@ class MainWindow(QWidget):
         self.btn_back = self._tool("back", "Voltar à grade (Esc)", lambda: self._expand(None))
         self.layout_buttons = {}
         for n in LAYOUTS:
-            b = QPushButton(str(n))
+            b = QPushButton(str(n) if n else "Auto")
             b.setObjectName("square")
             b.setCheckable(True)
-            b.setToolTip(f"Mostrar {n} por vez")
+            if not n:
+                b.setObjectName("wide")  # "Auto" nao cabe nos 32 px dos quadrados
+            b.setToolTip(f"Mostrar {n} por vez" if n else
+                         "Automático: ajusta linhas e colunas ao tamanho da janela")
             b.clicked.connect(lambda _=False, v=n: self._set_layout(v))
             self.layout_buttons[n] = b
         self.btn_full = self._tool("full", "Tela cheia (F)", self._toggle_fullscreen)
@@ -1136,6 +1184,11 @@ class MainWindow(QWidget):
         self._resize_timer.setInterval(800)
         self._resize_timer.timeout.connect(self._update_streams)
         # botoes seguem o estado das threads (que param sozinhas em erro fatal)
+        self._shape_timer = QTimer(self)
+        self._shape_timer.setSingleShot(True)
+        self._shape_timer.setInterval(250)
+        self._shape_timer.timeout.connect(self._auto_refresh)
+        self.grid_host.installEventFilter(self)
         self._watch = QTimer(self)
         self._watch.timeout.connect(self._refresh_tools)
         self._watch.start(500)
@@ -1251,9 +1304,81 @@ class MainWindow(QWidget):
         is_open = self.sidebar_open
         self.sidebar.setFixedWidth(SIDEBAR_OPEN if is_open else SIDEBAR_CLOSED)
         self.side_title.setVisible(is_open)
+        self._refresh_version()
         self.btn_side.setText("«" if is_open else "»")
         self.btn_side.setToolTip(("Recolher" if is_open else "Expandir") + " lista (Ctrl+B)")
         self._refresh_sidebar()
+
+    def _stored_update(self, view):
+        saved = view.get("update_latest")
+        if isinstance(saved, dict) and update.is_newer(saved.get("version")) \
+                and update.safe_url(saved.get("url")):
+            return (saved["version"], saved["url"])
+        return None
+
+    def _refresh_version(self):
+        is_open = self.sidebar_open
+        new = self.update_info
+        if is_open:
+            text = f"Nova versão {new[0]} disponível" if new else (
+                self._update_msg or f"YooFree {__version__}")
+        else:
+            text = "↑" if new else ""
+        self.version_btn.setText(text)
+        self.version_btn.setVisible(bool(text))
+        self.version_btn.setProperty("update", bool(new))
+        self.version_btn.style().unpolish(self.version_btn)
+        self.version_btn.style().polish(self.version_btn)
+        self.version_btn.setToolTip(
+            f"Baixar a versão {new[0]} (você usa {__version__})" if new
+            else f"Versão instalada: {__version__}")
+
+    def _version_clicked(self):
+        if self.update_info:
+            QDesktopServices.openUrl(QUrl(self.update_info[1]))
+
+    def _version_menu(self, pos):
+        menu = QMenu(self)
+        auto = menu.addAction("Verificar atualizações automaticamente")
+        auto.setCheckable(True)
+        auto.setChecked(self.check_updates)
+        auto.triggered.connect(self._set_check_updates)
+        menu.addAction("Verificar agora", lambda: self.start_update_check(manual=True))
+        menu.exec(self.version_btn.mapToGlobal(pos))
+
+    def _set_check_updates(self, on):
+        self.check_updates = bool(on)
+        self._save_view()
+
+    def start_update_check(self, manual=False):
+        """Consulta em thread (nunca trava a interface). Automatico: ligado e 1x por dia."""
+        view = load_view(self.store.dir)
+        if not manual and not (self.check_updates
+                               and update.is_due(view.get("last_update_check"), time.time())):
+            return
+        threading.Thread(target=self._update_worker, args=(manual,), daemon=True).start()
+
+    def _update_worker(self, manual):
+        result = update.fetch_latest()
+        try:
+            self._update_done.emit(result, manual)
+        except RuntimeError:
+            pass  # janela ja fechada
+
+    def _on_update_done(self, result, manual):
+        if result is None:
+            self._update_msg = "Sem conexão para verificar" if manual else ""
+        else:
+            try:
+                data = load_view(self.store.dir)
+                data["last_update_check"] = time.time()
+                data["update_latest"] = {"version": result[0], "url": result[1]}
+                save_view(self.store.dir, data)
+            except OSError:
+                pass
+            self.update_info = result if update.is_newer(result[0]) else None
+            self._update_msg = "Você está na versão mais recente" if manual and not self.update_info else ""
+        self._refresh_version()
 
     def _groups(self):
         """Quadros por camera fisica (mesma conta DVRIP), na ordem da grade."""
@@ -1336,7 +1461,7 @@ class MainWindow(QWidget):
         if self.expanded is not None:
             self._expand(tile)
         elif tile not in self._visible_tiles():
-            self.page = self.tiles.index(tile) // self.layout_n
+            self.page = self.tiles.index(tile) // self._per_page()
             self._relayout()
 
     def _list_double_clicked(self, item):
@@ -1435,17 +1560,42 @@ class MainWindow(QWidget):
     def _visible_tiles(self):
         if self.expanded:
             return [self.expanded]
-        start = self.page * self.layout_n
-        return self.tiles[start:start + self.layout_n]
+        per = self._per_page()
+        return self.tiles[self.page * per:(self.page + 1) * per]
+
+    def _auto_area(self):
+        size = self.grid_host.size()
+        if size.width() < 200 or size.height() < 120:  # ainda sem geometria
+            size = self.size() * 0.8
+        return size.width(), size.height()
+
+    def _auto_layout(self):
+        return auto_shape(len(self.tiles), *self._auto_area())
+
+    def _per_page(self):
+        return self._auto_layout()[2] if self.layout_n == 0 else self.layout_n
+
+    def eventFilter(self, obj, event):  # noqa: N802
+        if obj is self.grid_host and event.type() == QEvent.Resize and self.layout_n == 0:
+            self._shape_timer.start()  # janela, lista lateral ou fonte da area mudou
+        return super().eventFilter(obj, event)
+
+    def _auto_refresh(self):
+        cols, _, per = self._auto_layout()
+        if self.layout_n == 0 and self._shape != (per, cols):
+            self._relayout()
 
     def _page_count(self):
-        return max(1, math.ceil(len(self.tiles) / self.layout_n))
+        return max(1, math.ceil(len(self.tiles) / self._per_page()))
 
     def _save_view(self):
         try:
-            save_view(self.store.dir, {"layout": self.layout_n, "sidebar_open": self.sidebar_open,
-                                       "collapsed": sorted(self.collapsed),
-                                       "quality": self.quality})
+            data = load_view(self.store.dir)  # preserva chaves de outros recursos
+            data.update({"layout": self.layout_n, "sidebar_open": self.sidebar_open,
+                         "collapsed": sorted(self.collapsed),
+                         "quality": self.quality,
+                         "check_updates": self.check_updates})
+            save_view(self.store.dir, data)
         except OSError:
             pass  # preferencia de tela: perder nao quebra nada
 
@@ -1459,7 +1609,7 @@ class MainWindow(QWidget):
         self._save_view()
         self.expanded = None
         index = self.tiles.index(self.selected) if self.selected in self.tiles else 0
-        self.page = index // n
+        self.page = index // self._per_page()
         self._relayout()
 
     def _turn_page(self, step):
@@ -1511,9 +1661,16 @@ class MainWindow(QWidget):
             slot.deleteLater()
         self.slots = []
         # vagas vazias da grade viram atalho para adicionar
-        total = self.layout_n if n and self.expanded is None else n
-        cols = max(1, math.ceil(math.sqrt(total)))
-        rows = math.ceil(total / cols)
+        if self.layout_n == 0:
+            cols, _, per = self._auto_layout()
+            self._shape = (per, cols)
+            total = n
+            cols = 1 if self.expanded is not None else cols
+            rows = math.ceil(max(n, 1) / cols)
+        else:
+            total = self.layout_n if n and self.expanded is None else n
+            cols = max(1, math.ceil(math.sqrt(total)))
+            rows = math.ceil(total / cols)
         for i, tile in enumerate(visible):
             self.grid.addWidget(tile, i // cols, i % cols)
         for i in range(n, total):
@@ -1582,7 +1739,7 @@ class MainWindow(QWidget):
 
         No tipo dvrip e o nome do stream: "Main" ou "Extra1"."""
         alone = self.expanded is tile or (
-            self.expanded is None and self.layout_n == 1 and tile in self._visible_tiles()
+            self.expanded is None and self._per_page() == 1 and tile in self._visible_tiles()
         )
         reduced = (not alone and len(self.tiles) > 1
                    and tile.cam.substream and not tile.sub_failed
@@ -1915,7 +2072,7 @@ class MainWindow(QWidget):
         self._apply_dialog(tile, dlg)
         self._select(tile)
         self.expanded = None
-        self.page = self.tiles.index(tile) // self.layout_n
+        self.page = self.tiles.index(tile) // self._per_page()
         self._relayout()
         self._connect(tile)
 
@@ -2152,4 +2309,5 @@ def run(host=None, password="", profile=PROFILE_YOOSEE, path=None, port=None):
     app.setWindowIcon(window_icon())
     win = MainWindow(host, password, profile, path, port)
     win.show()
+    win.start_update_check()
     app.exec()
