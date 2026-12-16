@@ -116,6 +116,7 @@ desktop (macOS e Windows 0.3.0 com grade multi‑câmera e XMEye/iCSee; Linux
 | **Android** | Android 7.0 (API 24) ou superior — o app compila com `compileSdk 34` / `targetSdk 34` |
 | **Linux** | x86_64, glibc 2.35 ou superior (Ubuntu 22.04+, Debian 12+, Fedora 36+, Arch, openSUSE e derivadas). O AppImage já traz Python, PySide6 e FFmpeg |
 | **macOS** | 12 (Monterey) ou superior, Apple Silicon ou Intel. O `.dmg` já traz Python, PySide6 e FFmpeg |
+| **Windows** | Windows 10 ou 11, **x64** (Intel/AMD) ou **ARM64** (Snapdragon, Galaxy Book Go, Surface ARM; ARM64 exige Windows 11 ARM). O instalador e o `.zip` portátil já trazem Python, PySide6 e FFmpeg |
 | **Rede** | Celular/computador no **mesmo Wi‑Fi** da câmera |
 | **Câmera** | Yoosee / GW (Gwell) em `IP:554`, O‑KAM/VeePai/QC12 em `IP:10554`/`10555` (`tcp/av0_0`, `av0_1`) ou qualquer câmera com URL RTSP (`rtsp://usuário:senha@host:porta/caminho`). Senha só se o firmware exigir (HTTP Digest/Basic, usuário `admin`) |
 
@@ -459,7 +460,7 @@ site nunca mudam.
 gh workflow run build.yml -f release_tag=v1.1.0
 
 # Desktop Linux: bump desktop/yoofree/__init__.py antes, tag desktop-v0.3.1
-# (hoje o workflow desktop-linux é manual-only, para focar Android/macOS)
+# (hoje o workflow desktop-linux é manual-only, para focar Android/macOS/Windows)
 gh workflow run desktop-linux.yml -f release_tag=desktop-v0.3.1
 
 # Desktop macOS: publica arm64 (.dmg/.zip) e x86_64 na mesma tag
