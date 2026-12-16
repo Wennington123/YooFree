@@ -51,7 +51,14 @@ class RtspClient(
          * [sps]/[pps]/[vps] vem do SDP (sprop-parameter-sets) quando a camera
          * anuncia os parametros por la em vez de manda-los no fluxo.
          */
-        fun onVideoCodec(avc: Boolean, sps: ByteArray? = null, pps: ByteArray? = null, vps: ByteArray? = null) {}
+        fun onVideoCodec(
+            avc: Boolean,
+            sps: ByteArray? = null,
+            pps: ByteArray? = null,
+            vps: ByteArray? = null,
+            guessed: Boolean = false,
+            source: String = "",
+        ) {}
 
         /**
          * Resposta ao ultimo PTZ (200 = aceito). [command] identifica qual
@@ -81,6 +88,18 @@ class RtspClient(
         /** Pacotes de video sem fechar NENHUM access unit por isso (issue #28). */
         private const val NO_AU_TIMEOUT_MS = 10_000L
         private const val KEEP_ALIVE_MS = 10_000L
+        /** Palpite de codec sem primeiro quadro: troca para o outro codec. */
+        private const val GUESS_TIMEOUT_MS = 9_000L
+
+        /** Perfil O-KAM/VeePai/QC12: portas 10554/10555, caminhos av0_*. */
+        private val OKAM_PATHS = listOf(
+            "/tcp/av0_0",
+            "/udp/av0_0",
+            "/tcp/av0_1",
+            "/udp/av0_1",
+            "/TCP/av0_0",
+            "/UDP/av0_0",
+        )
 
         /**
          * Caminhos RTSP usados por firmwares Yoosee/GW e por clones ONVIF.
@@ -131,6 +150,15 @@ class RtspClient(
     private var firstPacketLogged = false
     private var firstTs = -1L
     private var auCount = 0
+    private var firstAuLogged = false
+    /** Codec/Pts do SDP (rtpmap + sprop) para nao depender so do probe. */
+    @Volatile private var sdpCodec: CodecProbe.Codec? = null
+    @Volatile private var sdpVideoPts: Set<Int> = emptySet()
+    @Volatile private var sdpAudioPts: Set<Int> = emptySet()
+    @Volatile private var codecIsAvc = false
+    @Volatile private var codecGuessed = false
+    @Volatile private var frameDecoded = false
+    private var codecLockedAt = 0L
     @Volatile private var lastVideoTarget = ""
     /** URL agregada da sessao (base do PLAY/TEARDOWN/keepalive). */
     @Volatile private var sessionUrl = ""
@@ -161,8 +189,16 @@ class RtspClient(
     @Volatile private var videoChannel = 0
     @Volatile private var audioChannel = 2
 
+    private val cleanPath: String
+        get() = path.trim().trimStart('/').ifEmpty { "onvif1" }
+
     private val baseUrl
-        get() = if (port == 554) "rtsp://$host/$path" else "rtsp://$host:$port/$path"
+        get() = if (port == 554) "rtsp://$host/$cleanPath" else "rtsp://$host:$port/$cleanPath"
+
+    /** Chamado pelo CameraSession quando o decoder produz o primeiro quadro. */
+    fun markFrameDecoded() {
+        frameDecoded = true
+    }
 
     fun start() {
         if (running) return
@@ -282,6 +318,9 @@ class RtspClient(
         sdpSps = null
         sdpPps = null
         sdpVps = null
+        sdpCodec = null
+        sdpVideoPts = emptySet()
+        sdpAudioPts = emptySet()
         keepAliveWithOptions = false
         sessionUrl = baseUrl
         Log.i(TAG, "conectando tcp $host:$port")
@@ -294,7 +333,10 @@ class RtspClient(
         //    DESCRIBE vira plano B, so pra achar tracks de firmwares exoticas.
         var videoUrl: String? = null
         var audioUrl: String? = null
-        val directTargets = listOf("$baseUrl/track1", baseUrl, urlFor("/media/video1"))
+        // Portas 10554/10555 sao O-KAM/VeePai/QC12: tenta o perfil av0_* direto
+        // antes dos caminhos Yoosee/GW, sem esperar a varredura inteira.
+        val okamFirst = if (port == 10554 || port == 10555) OKAM_PATHS.map { urlFor(it) } else emptyList()
+        val directTargets = (okamFirst + listOf("$baseUrl/track1", baseUrl, urlFor("/media/video1"))).distinct()
         var (setupCode, setupResponse) = runSetup(directTargets)
 
         if (setupCode != 200) {
@@ -308,10 +350,9 @@ class RtspClient(
                 Log.i(TAG, "DESCRIBE -> $code")
                 YooLog.add("INFO", "RTSP", "DESCRIBE -> $code")
                 if (code == 200 && sdp.isNotBlank()) {
-                    val tracks = parseSdpTracks(sdp)
-                    parseSprop(sdp)
-                    videoUrl = tracks.video
-                    audioUrl = tracks.audio
+                    val info = applySdp(sdp, baseUrl)
+                    videoUrl = info.videoUrl
+                    audioUrl = info.audioUrl
                     Log.i(TAG, "SDP video=$videoUrl audio=$audioUrl")
                     YooLog.add("INFO", "RTSP", "SDP video=$videoUrl audio=$audioUrl")
                 } else if ((code == 401 || code == 403) && password.isEmpty()) {
@@ -337,7 +378,9 @@ class RtspClient(
         //    respondem fechando a conexao nos outros. Como a camera derruba o
         //    socket, cada caminho ganha uma conexao nova (issues #19, #20, #22).
         if (setupCode != 200) {
-            val extraTargets = CANDIDATE_PATHS
+            val ordered = if (port == 10554 || port == 10555) OKAM_PATHS + CANDIDATE_PATHS
+            else CANDIDATE_PATHS + OKAM_PATHS
+            val extraTargets = ordered
                 .map { urlFor(it) }
                 .filter { it != baseUrl && it != "$baseUrl/track1" && it != urlFor("/media/video1") }
                 .distinct()
@@ -394,7 +437,13 @@ class RtspClient(
         videoProbe = CodecProbe()
         pendingVideo.clear()
         codecLocked = false
+        codecGuessed = false
+        frameDecoded = false
+        codecLockedAt = 0L
         firstPacketLogged = false
+        firstAuLogged = false
+        firstTs = -1L
+        auCount = 0
         // Relogio do watchdog: conta a partir de agora, nao da sessao anterior.
         lastAuMs = System.currentTimeMillis()
         firstVideoPacketMs = 0L
@@ -586,10 +635,9 @@ class RtspClient(
                 val (code, sdp) = described
                 YooLog.add("INFO", "RTSP", "DESCRIBE $target -> $code")
                 if (code == 200 && sdp.isNotBlank()) {
-                    val tracks = parseSdpTracks(sdp, target)
-                    parseSprop(sdp)
-                    video = tracks.video
-                    audio = tracks.audio
+                    val info = applySdp(sdp, target)
+                    video = info.videoUrl
+                    audio = info.audioUrl
                     YooLog.add("INFO", "RTSP", "SDP $target: video=$video audio=$audio")
                 } else if ((code == 401 || code == 403) && password.isEmpty()) {
                     throw AuthRequired()
@@ -632,73 +680,34 @@ class RtspClient(
         return String(buf, 0, read, Charsets.US_ASCII)
     }
 
-    private class Tracks(val video: String?, val audio: String?)
-
-    private fun parseSdpTracks(sdp: String, base: String = baseUrl): Tracks {
-        var media = ""
-        var video: String? = null
-        var audio: String? = null
-        for (raw in sdp.lineSequence()) {
-            val line = raw.trim()
-            when {
-                line.startsWith("m=video") -> media = "video"
-                line.startsWith("m=audio") -> media = "audio"
-                line.startsWith("a=control:") -> {
-                    val url = absoluteUrl(line.removePrefix("a=control:").trim(), base) ?: continue
-                    if (media == "video" && video == null) video = url
-                    if (media == "audio" && audio == null) audio = url
-                }
-            }
+    /** Parseia o SDP e guarda codec/PT/CSD para o pipeline e o relatorio. */
+    private fun applySdp(sdp: String, base: String): SdpInfo {
+        val info = SdpParser.parse(sdp, base, host, port)
+        sdpSps = info.sps
+        sdpPps = info.pps
+        sdpVps = info.vps
+        sdpVideoPts = info.videoPts
+        sdpAudioPts = info.audioPts
+        sdpCodec = when (info.videoCodec) {
+            "AVC" -> CodecProbe.Codec.AVC
+            "HEVC" -> CodecProbe.Codec.HEVC
+            else -> null
         }
-        return Tracks(video, audio)
+        val csd = when {
+            info.sps != null && info.pps != null -> "SDP CSD presente"
+            else -> "sem CSD no SDP"
+        }
+        YooLog.add(
+            "INFO", "RTSP",
+            "SDP: codec=${info.videoCodec ?: "?"} videoPt=${info.videoPts.ifEmpty { setOf(-1) }.joinToString(",")}" +
+                " audioPt=${info.audioPts.joinToString(",")} $csd"
+        )
+        return info
     }
-
-    /**
-     * Extrai os parametros do SDP:
-     *  - H.264: `a=fmtp:<pt> ... sprop-parameter-sets=<b64 SPS>,<b64 PPS>`
-     *  - HEVC : `a=fmtp:<pt> ... sprop-vps=<b64>;sprop-sps=<b64>;sprop-pps=<b64>`
-     * Valores sao NAL units completos (com o header), so sem start code.
-     */
-    private fun parseSprop(sdp: String) {
-        for (raw in sdp.lineSequence()) {
-            val line = raw.trim()
-            if (!line.startsWith("a=fmtp:")) continue
-            Regex("sprop-parameter-sets=([^;\\s]+)").find(line)?.let { m ->
-                val parts = m.groupValues[1].split(',')
-                if (parts.size >= 2) {
-                    sdpSps = decodeBase64(parts[0])
-                    sdpPps = decodeBase64(parts[1])
-                }
-            }
-            Regex("sprop-vps=([^;\\s]+)").find(line)?.let { sdpVps = decodeBase64(it.groupValues[1]) }
-            Regex("sprop-sps=([^;\\s]+)").find(line)?.let { sdpSps = decodeBase64(it.groupValues[1]) }
-            Regex("sprop-pps=([^;\\s]+)").find(line)?.let { sdpPps = decodeBase64(it.groupValues[1]) }
-        }
-        if (sdpSps != null || sdpPps != null) {
-            YooLog.add("INFO", "RTSP", "SDP traz parametros do codec (CSD inicial)")
-        }
-    }
-
-    private fun decodeBase64(v: String): ByteArray? =
-        runCatching { android.util.Base64.decode(v, android.util.Base64.DEFAULT) }.getOrNull()
 
     /** Remove o sufixo da trilha para obter a URL agregada da sessao. */
     private fun aggregateUrl(target: String): String =
         target.replace(Regex("/trackID=\\d+$"), "").replace(Regex("/track\\d+$"), "")
-
-    /**
-     * Resolve `a=control:` do SDP. Caminho relativo ("trackID=0") e relativo a
-     * URL do DESCRIBE, nao ao caminho padrao da camera - senao um stream em
-     * /live/ch0 gerava SETUP em /onvif1/trackID=0.
-     */
-    private fun absoluteUrl(control: String, base: String): String? {
-        if (control.isEmpty() || control == "*") return null
-        return when {
-            control.startsWith("rtsp://") -> control
-            control.startsWith("/") -> "rtsp://$host$control"
-            else -> base.trimEnd('/') + "/" + control.trimStart('/')
-        }
-    }
 
     /**
      * Envia uma requisicao e (opcionalmente) espera a resposta de cabecalho.
@@ -869,6 +878,16 @@ class RtspClient(
                     "video chega ha ${NO_AU_TIMEOUT_MS / 1000}s sem fechar nenhum access unit"
                 )
             }
+            // Palpite de codec (sem SDP/probe) e nenhum quadro ate agora:
+            // troca para o outro codec no mesmo socket e espera o proximo IDR.
+            if (codecLocked && codecGuessed && !frameDecoded && auCount > 0 &&
+                codecLockedAt > 0 && System.currentTimeMillis() - codecLockedAt > GUESS_TIMEOUT_MS
+            ) {
+                val next = if (codecIsAvc) CodecProbe.Codec.HEVC else CodecProbe.Codec.AVC
+                val nextName = if (codecIsAvc) "HEVC" else "AVC"
+                YooLog.add("WARN", "RTSP", "palpite de codec revertido para $nextName (sem quadro)")
+                lockCodec(next, guessed = false, source = "reversao")
+            }
             val n = try {
                 stream.read(chunk)
             } catch (_: SocketTimeoutException) {
@@ -885,7 +904,7 @@ class RtspClient(
                     if (off + 4 + len > data.size) break // frame incompleto
                     // canais negociados no SETUP (video e audio, quando separado)
                     if (channel == videoChannel || channel == audioChannel) {
-                        handleRtp(data, off + 4, len)
+                        handleRtp(data, off + 4, len, channel)
                     }
                     off += 4 + len
                 } else {
@@ -945,7 +964,7 @@ class RtspClient(
         }
     }
 
-    private fun handleRtp(data: ByteArray, off: Int, len: Int) {
+    private fun handleRtp(data: ByteArray, off: Int, len: Int, channel: Int) {
         if (len < 12) return
         val b0 = data[off].toInt() and 0xFF
         if ((b0 ushr 6) != 2) return // versao RTP
@@ -972,36 +991,56 @@ class RtspClient(
         val payloadLen = len - headerLen
         val payload = data.copyOfRange(off + headerLen, off + len)
 
-        // G.711 (PCMA/PCMU): audio veio multiplexado no mesmo canal RTP do video.
-        if (payloadType == PT_PCMU || payloadType == PT_PCMA) {
+        // Audio: canal proprio (negociado no SETUP) ou G.711 multiplexado no
+        // canal de video. PTs dinamicos do SDP tambem sao roteados para audio;
+        // antes iam parar no depacketizer de video e podiam travar a imagem.
+        val pm = if (payloadType == PT_PCMU || payloadType == PT_PCMA || payloadType in sdpAudioPts)
+            payloadType else -1
+        if (channel == audioChannel && channel != videoChannel) {
+            if (pm >= 0) listener.onAudio(payload, payloadType, ts)
+            return
+        }
+        if (pm >= 0) {
             listener.onAudio(payload, payloadType, ts)
             return
         }
-
         if (payloadLen <= 0) return
+
+        // Se o SDP anunciou os PTs de video, descarta qualquer outro PT (ex.:
+        // audio dinamico no mesmo canal) em vez de alimentar o decoder.
+        if (sdpVideoPts.isNotEmpty() && payloadType !in sdpVideoPts) return
+
         val now = System.currentTimeMillis()
         lastVideoPacketMs = now
         if (firstVideoPacketMs == 0L) firstVideoPacketMs = now
         if (!firstPacketLogged) {
             firstPacketLogged = true
-            YooLog.add("INFO", "RTSP", "1o pacote de video: pt=$payloadType ${payloadLen}B")
+            YooLog.add(
+                "INFO", "RTSP",
+                "1o pacote de video: ch=$channel pt=$payloadType ${payloadLen}B"
+            )
         }
 
         // Ainda nao sabemos se a camera manda H.265 ou H.264: os primeiros
         // pacotes (SPS/PPS/IDR) ficam guardados e sao remontados em ordem
-        // assim que o probe fecha o veredito.
+        // assim que o codec e decidido (SDP tem prioridade sobre o probe).
         if (!codecLocked) {
-            val verdict = videoProbe.observe(payload[0].toInt(), payloadLen)
-            if (verdict != null) {
-                lockCodec(verdict)
-            } else if (pendingVideo.size >= MAX_PENDING_VIDEO) {
-                // Stream sem cabecalho reconhecivel: mantem o comportamento
-                // antigo (HEVC) em vez de travar a tela para sempre.
-                YooLog.add("WARN", "RTSP", "codec indeterminado; assumindo HEVC")
-                lockCodec(CodecProbe.Codec.HEVC)
+            val fromSdp = sdpCodec
+            if (fromSdp != null) {
+                lockCodec(fromSdp, guessed = false, source = "SDP")
             } else {
-                pendingVideo.add(Triple(payload, marker, ts))
-                return
+                val verdict = videoProbe.observe(payload[0].toInt(), payloadLen)
+                if (verdict != null) {
+                    lockCodec(verdict, guessed = false, source = "probe")
+                } else if (pendingVideo.size >= MAX_PENDING_VIDEO) {
+                    // Stream sem cabecalho reconhecivel: mantem o comportamento
+                    // antigo (HEVC), mas marca como palpite para reverter se o
+                    // decoder nao produzir quadro (issue #43/#30).
+                    lockCodec(CodecProbe.Codec.HEVC, guessed = true, source = "palpite")
+                } else {
+                    pendingVideo.add(Triple(payload, marker, ts))
+                    return
+                }
             }
         }
 
@@ -1009,23 +1048,47 @@ class RtspClient(
     }
 
     /** Fecha o veredito do codec e remonta o que chegou antes dele. */
-    private fun lockCodec(codec: CodecProbe.Codec) {
+    private fun lockCodec(
+        codec: CodecProbe.Codec,
+        guessed: Boolean = false,
+        source: String = "probe",
+    ) {
+        val initial = !codecLocked
         codecLocked = true
+        codecGuessed = guessed
+        codecLockedAt = System.currentTimeMillis()
         val avc = codec == CodecProbe.Codec.AVC
+        codecIsAvc = avc
         depacketizer = if (avc) AvcDepacketizer() else HevcDepacketizer()
-        YooLog.add("INFO", "RTSP", if (avc) "codec do video: AVC (H.264)" else "codec do video: HEVC (H.265)")
+        YooLog.add(
+            "INFO", "RTSP",
+            (if (avc) "codec do video: AVC (H.264)" else "codec do video: HEVC (H.265)") +
+                " [$source${if (guessed) ", palpite" else ""}]"
+        )
         val sps = sdpSps
         val pps = sdpPps
         val vps = if (avc) null else sdpVps
-        listener.onVideoCodec(avc, sps, pps, vps)
-        val pending = pendingVideo.toList()
-        pendingVideo.clear()
-        for ((p, m, t) in pending) emit(depacketizer.onRtpPayload(p, p.size, m, t))
+        listener.onVideoCodec(avc, sps, pps, vps, guessed, source)
+        if (initial) {
+            val pending = pendingVideo.toList()
+            pendingVideo.clear()
+            for ((p, m, t) in pending) emit(depacketizer.onRtpPayload(p, p.size, m, t))
+        } else {
+            // Reversao de palpite: descarta o que estava no depacketizer antigo.
+            pendingVideo.clear()
+            firstTs = -1L
+        }
     }
 
     private fun emit(unit: AccessUnit?) {
         if (unit == null) return
-        if (auCount++ == 0) Log.i(TAG, "primeiro access unit recebido (${unit.nals.size} NALs)")
+        if (!firstAuLogged) {
+            firstAuLogged = true
+            val msg = "1o access unit: ${unit.nals.size} NALs"
+            Log.i(TAG, msg)
+            YooLog.add("INFO", "RTSP", msg)
+        }
+        auCount++
         lastAuMs = System.currentTimeMillis()
 
         if (firstTs < 0) firstTs = unit.rtpTimestamp

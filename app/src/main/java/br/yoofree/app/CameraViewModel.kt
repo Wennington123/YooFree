@@ -1,14 +1,19 @@
 package br.yoofree.app
 
 import android.app.Application
+import android.content.Context
+import android.net.wifi.WifiManager
 import android.os.Handler
 import android.os.Looper
+import android.os.PowerManager
 import android.view.Surface
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.lifecycle.AndroidViewModel
+import br.yoofree.app.diag.YooLog
 import br.yoofree.app.net.LanScanner
+import br.yoofree.app.net.NetAddress
 
 /**
  * Guarda a sessao da camera fora da Activity, para sobreviver a rotacao de tela
@@ -35,6 +40,11 @@ class CameraViewModel(app: Application) : AndroidViewModel(app) {
 
     /** Câmera de cabeça pra baixo: inverte os comandos PTZ. */
     var ptzInvert by mutableStateOf(false)
+    /** auto / rtsp / onvif (issue #31). */
+    var ptzMode by mutableStateOf("auto")
+    /** 3+ quedas em 10 min: sugere liberar o app da economia de bateria. */
+    var batteryHint by mutableStateOf(false)
+    private val dropTimes = ArrayDeque<Long>()
 
     // Tamanho do quadro do video na tela (nao e estado de UI: so geometria).
     var viewW = 0f
@@ -61,16 +71,33 @@ class CameraViewModel(app: Application) : AndroidViewModel(app) {
             streaming = false
             recording = false
         } else {
-            val target = host.trim()
-            if (target.isEmpty()) return
-            val (h, p) = parseHostPort(target)
+            val addr = NetAddress.parse(host)
+            if (addr == null) {
+                status = res.getString(R.string.status_invalid_address)
+                return
+            }
+            val pass = addr.password ?: password.trim()
+            val path = addr.path ?: if (addr.port == 10554 || addr.port == 10555) "tcp/av0_0" else "onvif1"
+            YooLog.add(
+                "INFO", "SES",
+                "conectando ${addr.host}:${addr.port} path=$path user=${addr.username}" +
+                    " modo_ptz=$ptzMode"
+            )
             // O status chega da thread do RTSP: publicar em Compose de la
             // desalinha o snapshot. Sempre pela main.
-            val s = CameraSession(getApplication(), h, p, password.trim()) { msg ->
+            val s = CameraSession(
+                getApplication(), addr.host, addr.port, pass,
+                username = addr.username, path = path, ptzMode = ptzMode,
+            ) { msg ->
                 main.post { status = msg }
             }
             s.onFirstFrame = { main.post { streaming = true } }
-            s.onLost = { main.post { streaming = false } }
+            s.onLost = {
+                main.post {
+                    streaming = false
+                    noteDrop()
+                }
+            }
             s.onEnded = {
                 main.post {
                     // Sessao acabou (desistiu ou desconectou): encerra decoder e
@@ -102,14 +129,14 @@ class CameraViewModel(app: Application) : AndroidViewModel(app) {
         session?.setRetryAllowed(value)
     }
 
-    /** Aceita "192.168.1.2" ou "192.168.1.2:8554" (tunel/port-forward). */
-    private fun parseHostPort(target: String): Pair<String, Int> {
-        val i = target.lastIndexOf(':')
-        if (i > 0) {
-            val port = target.substring(i + 1).toIntOrNull()
-            if (port != null && port in 1..65535) return target.substring(0, i) to port
+    private fun noteDrop() {
+        val now = System.currentTimeMillis()
+        dropTimes.addLast(now)
+        while (dropTimes.isNotEmpty() && now - dropTimes.first() > 10 * 60_000L) dropTimes.removeFirst()
+        if (dropTimes.size >= 3 && !batteryHint) {
+            batteryHint = true
+            YooLog.add("WARN", "SES", "3 quedas em 10 min; sugerindo liberar da economia de bateria")
         }
-        return target to 554
     }
 
     fun toggleRecording() {
@@ -126,21 +153,33 @@ class CameraViewModel(app: Application) : AndroidViewModel(app) {
      * enquanto o dedo fica no botao — movimento continuo, em vez de um
      * degrau solto no ACTION_UP. [ptzStop] manda a parada no gesto de soltar.
      */
-    fun ptzStart(direction: String) = beginRepeat(invertPtz(direction), "STOP")
+    fun ptzStart(direction: String) {
+        YooLog.add("INFO", "PTZ", "toque DOWN $direction")
+        beginRepeat(invertPtz(direction), "STOP")
+    }
 
     /** Botao PTZ solto: para a repeticao e manda o STOP guardado. */
-    fun ptzStop(direction: String) = endRepeat(invertPtz(direction))
+    fun ptzStop(direction: String) {
+        YooLog.add("INFO", "PTZ", "toque UP $direction")
+        endRepeat(invertPtz(direction))
+    }
 
     /**
      * Zoom da CAMERA (otico/digital do firmware) por botao segurado — antes os
      * botoes +/- so faziam zoom digital da tela e nada era enviado (issue #29).
      * [zoomIn] true = ZOOM_IN, false = ZOOM_OUT.
      */
-    fun cameraZoomStart(zoomIn: Boolean) =
-        beginRepeat(if (zoomIn) "ZOOM_IN" else "ZOOM_OUT", "ZOOM_STOP")
+    fun cameraZoomStart(zoomIn: Boolean) {
+        val cmd = if (zoomIn) "ZOOM_IN" else "ZOOM_OUT"
+        YooLog.add("INFO", "PTZ", "toque DOWN $cmd")
+        beginRepeat(cmd, "ZOOM_STOP")
+    }
 
-    fun cameraZoomStop(zoomIn: Boolean) =
-        endRepeat(if (zoomIn) "ZOOM_IN" else "ZOOM_OUT")
+    fun cameraZoomStop(zoomIn: Boolean) {
+        val cmd = if (zoomIn) "ZOOM_IN" else "ZOOM_OUT"
+        YooLog.add("INFO", "PTZ", "toque UP $cmd")
+        endRepeat(cmd)
+    }
 
     private fun invertPtz(command: String): String = if (ptzInvert) when (command) {
         "UP" -> "DOWN"
@@ -154,6 +193,7 @@ class CameraViewModel(app: Application) : AndroidViewModel(app) {
     private var repeatCommand: String? = null
     private var repeatStopCmd = "STOP"
     private var repeatRunnable: Runnable? = null
+    private var repeatStartedAt = 0L
 
     private fun beginRepeat(cmd: String, stopCmd: String) {
         if (repeatCommand == cmd) return
@@ -162,6 +202,7 @@ class CameraViewModel(app: Application) : AndroidViewModel(app) {
         endRepeat(sendStop = true)
         repeatStopCmd = stopCmd
         repeatCommand = cmd
+        repeatStartedAt = System.currentTimeMillis()
         session?.ptz(cmd)
         val r = object : Runnable {
             override fun run() {
@@ -181,6 +222,12 @@ class CameraViewModel(app: Application) : AndroidViewModel(app) {
         repeatRunnable?.let { main.removeCallbacks(it) }
         repeatRunnable = null
         repeatCommand = null
+        val dur = if (repeatStartedAt > 0) System.currentTimeMillis() - repeatStartedAt else 0L
+        repeatStartedAt = 0L
+        YooLog.add(
+            "INFO", "PTZ",
+            "fim $active (${dur}ms)" + if (sendStop) "; enviando $repeatStopCmd" else ""
+        )
         if (sendStop) session?.ptz(repeatStopCmd)
     }
 
@@ -247,6 +294,30 @@ class CameraViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun onSurfaceReady(): Boolean = connected
+
+    /** Campos extras do relatorio de diagnostico v2 (tela, Doze, Wi-Fi, etc). */
+    fun diagExtra(): Map<String, String> {
+        val app = getApplication<Application>()
+        val out = LinkedHashMap<String, String>()
+        val pm = app.getSystemService(Context.POWER_SERVICE) as? PowerManager
+        if (pm != null) {
+            out[res.getString(R.string.report_screen)] = if (pm.isInteractive) "on" else "off"
+            out[res.getString(R.string.report_doze)] =
+                if (android.os.Build.VERSION.SDK_INT >= 23) pm.isDeviceIdleMode.toString() else "?"
+            out[res.getString(R.string.report_battery_opt)] =
+                if (android.os.Build.VERSION.SDK_INT >= 23)
+                    (!pm.isIgnoringBatteryOptimizations(app.packageName)).toString() else "?"
+        }
+        val wifi = app.applicationContext.getSystemService(Context.WIFI_SERVICE) as? WifiManager
+        runCatching {
+            @Suppress("DEPRECATION")
+            val info = wifi?.connectionInfo ?: return@runCatching
+            out[res.getString(R.string.report_wifi)] =
+                "rssi=${info.rssi}dBm link=${info.linkSpeed}Mbps"
+        }
+        out[res.getString(R.string.report_ptz_mode)] = ptzMode
+        return out
+    }
 
     /** Varre a rede local atras de cameras RTSP. Resultado vai para foundHosts. */
     fun scanNetwork() {
