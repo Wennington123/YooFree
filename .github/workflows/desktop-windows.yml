@@ -68,8 +68,9 @@ jobs:
         working-directory: desktop
         shell: pwsh
         run: |
+          $icon = (Resolve-Path ..\assets\icon.ico).Path
           pyinstaller --noconfirm --clean --windowed --name YooFree `
-            --icon ..\assets\icon.ico `
+            --icon "$icon" `
             --distpath dist --workpath build\work --specpath build `
             --collect-submodules yoofree `
             --collect-data yoofree `
