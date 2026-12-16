@@ -157,7 +157,7 @@ com ícone próprio, e desinstala pelo Painel de Controle. Não exige admin.
 
 Os vídeos vão para `%USERPROFILE%\Videos\YooFree\`.
 
-Versão publicada do Windows: **0.3.0**. O build é feito só no GitHub Actions
+Versão publicada do Windows: **0.3.1**. O build é feito só no GitHub Actions
 (`.github/workflows/desktop-windows.yml`): PyInstaller no runner nativo de cada
 arquitetura (`windows-latest` para x64 e `windows-11-arm` para ARM64) e Inno
 Setup para o instalador. O PyInstaller não faz cross-compile — não dá para

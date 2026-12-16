@@ -65,15 +65,15 @@ sem telemetria**. Só você e a sua câmera.
 |---|---|---|
 | **Android** 7+ | `YooFree-1.1.0.apk` (assinado) | [APK direto](../../releases/download/android-latest/YooFree.apk) · [F-Droid](https://f-droid.org/packages/br.yoofree.app/) · [OpenAPK](https://www.openapk.net/yoofree/br.yoofree.app/) · [Zapstore](https://zapstore.dev/apps/br.yoofree.app) · [Komi Store](https://github-store.org/app?repo=Wennington123/YooFree) · [RepoStore](https://repostore.in/) |
 | **Linux** x86_64 | `YooFree-x86_64.AppImage` 0.3.1 (sem root) | [AppImage direto](../../releases/download/desktop-latest/YooFree-x86_64.AppImage) · [tar.gz + install.sh](../../releases/download/desktop-latest/yoofree-desktop.tar.gz) |
-| **macOS** Apple Silicon | `YooFree-arm64.dmg` 0.3.0 (M1/M2/M3/M4) | [DMG direto](../../releases/download/desktop-latest/YooFree-arm64.dmg) · [.zip](../../releases/download/desktop-latest/YooFree-arm64.zip) |
-| **macOS** Intel | `YooFree-x86_64.dmg` 0.3.0 | [DMG direto](../../releases/download/desktop-latest/YooFree-x86_64.dmg) · [.zip](../../releases/download/desktop-latest/YooFree-x86_64.zip) |
-| **Windows** x64 | `YooFree-Setup-x64.exe` 0.3.0 (Intel/AMD) | [Instalador](../../releases/download/desktop-latest/YooFree-Setup-x64.exe) · [portátil .zip](../../releases/download/desktop-latest/YooFree-windows-x64.zip) |
-| **Windows** ARM64 | `YooFree-Setup-arm64.exe` 0.3.0 (Snapdragon, Galaxy Book Go, Surface ARM) | [Instalador](../../releases/download/desktop-latest/YooFree-Setup-arm64.exe) · [portátil .zip](../../releases/download/desktop-latest/YooFree-windows-arm64.zip) |
+| **macOS** Apple Silicon | `YooFree-arm64.dmg` 0.3.1 (M1/M2/M3/M4) | [DMG direto](../../releases/download/desktop-latest/YooFree-arm64.dmg) · [.zip](../../releases/download/desktop-latest/YooFree-arm64.zip) |
+| **macOS** Intel | `YooFree-x86_64.dmg` 0.3.1 | [DMG direto](../../releases/download/desktop-latest/YooFree-x86_64.dmg) · [.zip](../../releases/download/desktop-latest/YooFree-x86_64.zip) |
+| **Windows** x64 | `YooFree-Setup-x64.exe` 0.3.1 (Intel/AMD) | [Instalador](../../releases/download/desktop-latest/YooFree-Setup-x64.exe) · [portátil .zip](../../releases/download/desktop-latest/YooFree-windows-x64.zip) |
+| **Windows** ARM64 | `YooFree-Setup-arm64.exe` 0.3.1 (Snapdragon, Galaxy Book Go, Surface ARM) | [Instalador](../../releases/download/desktop-latest/YooFree-Setup-arm64.exe) · [portátil .zip](../../releases/download/desktop-latest/YooFree-windows-arm64.zip) |
 | **iOS** | 🚧 em desenvolvimento | [acompanhe](#todo) |
 
 As versões são publicadas separadas por plataforma: tags `v1.x` (Android) e
-`desktop-v0.x` (Linux, macOS e Windows). No momento o Linux está na 0.3.1 e o
-macOS e o Windows na 0.3.0; os links acima apontam para os aliases
+`desktop-v0.x` (Linux, macOS e Windows). No momento Linux, macOS e Windows
+estão na 0.3.1; os links acima apontam para os aliases
 `android-latest` e `desktop-latest`, que são atualizados a cada release — a
 versão exata fica na página da release.
 
@@ -105,7 +105,7 @@ um toque na tela, **zoom por gesto** de dois dedos, **som** da câmera, **busca
 automática** da câmera na rede (portas 554, 10554 e 10555), **URL RTSP completa**
 (`rtsp://usuário:senha@host:porta/caminho`), **diagnóstico v2** que sobrevive ao
 app ser fechado e **dica de economia de bateria** após quedas repetidas. O
-desktop (Linux 0.3.1; macOS e Windows 0.3.0) tem grade multi‑câmera,
+desktop (Linux, macOS e Windows 0.3.1) tem grade multi‑câmera,
 XMEye/iCSee (DVRIP), PTZ com fallback ONVIF→RTSP, zoom (1x–5x), girar, gravar
 H.264/H.265 a partir do IDR, código decidido pelo SDP/probe, senha
 Digest/Basic, keepalive de 10s, busca nas portas 554/10554/10555 e caminhos
@@ -540,7 +540,7 @@ Ambiente de teste no desktop (sem celular físico), montado em 2026-11:
 
 ## TODO
 
-1. ✅ **Windows 0.3.0** — instalador (`.exe`/Inno Setup) + portátil (`.zip`), x64
+1. ✅ **Windows 0.3.1** — instalador (`.exe`/Inno Setup) + portátil (`.zip`), x64
    e ARM64 (Snapdragon, Galaxy Book Go, Surface ARM), publicados no GitHub
    Actions (`desktop-windows.yml`) com smoke test de Qt + FFmpeg.
 2. 🍎 **Versão iOS** — app nativo (Swift + AVFoundation). O que falta é portar o
