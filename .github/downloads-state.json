@@ -9,7 +9,8 @@
     "android-latest/YooFree-1.0.18.apk": 0,
     "android-latest/YooFree-1.0.19.apk": 0,
     "android-latest/YooFree-1.0.20.apk": 0,
-    "android-latest/YooFree.apk": 78,
+    "android-latest/YooFree-1.1.0.apk": 0,
+    "android-latest/YooFree.apk": 6,
     "desktop-latest/YooFree-arm64.dmg": 6,
     "desktop-latest/YooFree-arm64.zip": 0,
     "desktop-latest/YooFree-x86_64.AppImage": 39,
@@ -93,7 +94,10 @@
     "v1.0.8/YooFree.apk": 9,
     "v1.0.9/YooFree-1.0.9-debug.apk": 6,
     "v1.0.9/YooFree-1.0.9.apk": 11,
-    "v1.0.9/YooFree.apk": 16
+    "v1.0.9/YooFree.apk": 16,
+    "v1.1.0/YooFree-1.1.0-debug.apk": 4,
+    "v1.1.0/YooFree-1.1.0.apk": 4,
+    "v1.1.0/YooFree.apk": 2
   },
-  "lost": 64
+  "lost": 142
 }
