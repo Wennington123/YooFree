@@ -1,6 +1,6 @@
 # YooFree
 
-Cliente **aberto e sem anúncios** para câmeras **Yoosee / GW (Gwell)**, **O‑KAM / VeePai (QC12)** e câmeras com **RTSP/ONVIF**, para **Android 7+**, **Linux** (x86_64) e **macOS** (Apple Silicon e Intel).
+Cliente **aberto e sem anúncios** para câmeras **Yoosee / GW (Gwell)**, **O‑KAM / VeePai (QC12)** e câmeras com **RTSP/ONVIF**, para **Android 7+**, **Windows** (x64 e ARM64), **Linux** (x86_64) e **macOS** (Apple Silicon e Intel).
 
 Fala direto com a câmera na sua rede local: **sem nuvem, sem conta, sem IA,
 sem telemetria**. Só você e a sua câmera.
@@ -29,6 +29,8 @@ sem telemetria**. Só você e a sua câmera.
 - [Instalação](#instalação)
   - [Android](#android)
   - [Linux](#linux)
+  - [macOS](#macos)
+  - [Windows](#windows)
 - [Uso](#uso)
   - [Controles](#controles)
   - [Onde ficam as gravações](#onde-ficam-as-gravações)
@@ -65,14 +67,15 @@ sem telemetria**. Só você e a sua câmera.
 | **Linux** x86_64 | `YooFree-x86_64.AppImage` 0.2.1 (sem root, 116 MB) | [AppImage direto](../../releases/download/desktop-latest/YooFree-x86_64.AppImage) · [tar.gz + install.sh](../../releases/download/desktop-latest/yoofree-desktop.tar.gz) |
 | **macOS** Apple Silicon | `YooFree-arm64.dmg` 0.3.0 (M1/M2/M3/M4) | [DMG direto](../../releases/download/desktop-latest/YooFree-arm64.dmg) · [.zip](../../releases/download/desktop-latest/YooFree-arm64.zip) |
 | **macOS** Intel | `YooFree-x86_64.dmg` 0.3.0 | [DMG direto](../../releases/download/desktop-latest/YooFree-x86_64.dmg) · [.zip](../../releases/download/desktop-latest/YooFree-x86_64.zip) |
-| **Windows** | 🚧 em desenvolvimento | [acompanhe](#todo) |
+| **Windows** x64 | `YooFree-Setup-x64.exe` 0.3.0 (Intel/AMD) | [Instalador](../../releases/download/desktop-latest/YooFree-Setup-x64.exe) · [portátil .zip](../../releases/download/desktop-latest/YooFree-windows-x64.zip) |
+| **Windows** ARM64 | `YooFree-Setup-arm64.exe` 0.3.0 (Snapdragon, Galaxy Book Go, Surface ARM) | [Instalador](../../releases/download/desktop-latest/YooFree-Setup-arm64.exe) · [portátil .zip](../../releases/download/desktop-latest/YooFree-windows-arm64.zip) |
 | **iOS** | 🚧 em desenvolvimento | [acompanhe](#todo) |
 
 As versões são publicadas separadas por plataforma: tags `v1.x` (Android) e
-`desktop-v0.x` (Linux e macOS). No momento o macOS está na 0.3.0 e o Linux
-publicado segue na 0.2.1; os links acima apontam para os aliases
-`android-latest` e `desktop-latest`, que são atualizados a cada release — a
-versão exata fica na página da release.
+`desktop-v0.x` (Linux, macOS e Windows). No momento o macOS e o Windows estão
+na 0.3.0 e o Linux publicado segue na 0.2.1; os links acima apontam para os
+aliases `android-latest` e `desktop-latest`, que são atualizados a cada release
+— a versão exata fica na página da release.
 
 > **Já funcionam sem aprovação:** [F-Droid](https://f-droid.org/packages/br.yoofree.app/)
 > (publicado), [OpenAPK](https://www.openapk.net/yoofree/br.yoofree.app/),
@@ -102,9 +105,9 @@ um toque na tela, **zoom por gesto** de dois dedos, **som** da câmera, **busca
 automática** da câmera na rede (portas 554, 10554 e 10555), **URL RTSP completa**
 (`rtsp://usuário:senha@host:porta/caminho`), **diagnóstico v2** que sobrevive ao
 app ser fechado e **dica de economia de bateria** após quedas repetidas. O
-desktop (macOS 0.3.0 com grade multi‑câmera e XMEye/iCSee; Linux 0.2.1) tem PTZ,
-zoom (1x–5x), girar, gravar, senha RTSP (Digest) e keepalive de 10s; lá o IP é
-digitado e o som ainda não está implementado.
+desktop (macOS e Windows 0.3.0 com grade multi‑câmera e XMEye/iCSee; Linux
+0.2.1) tem PTZ, zoom (1x–5x), girar, gravar, senha RTSP (Digest) e keepalive de
+10s; lá o IP é digitado e o som ainda não está implementado.
 
 ## Pré-requisitos
 
@@ -195,6 +198,28 @@ open -a YooFree --args --host 192.168.1.2
 
 > A assinatura é ad-hoc (sem conta de desenvolvedor): o binário sai do mesmo
 > workflow deste repositório, então dá para conferir o SHA-256 na release.
+
+### Windows
+
+Escolha a arquitetura em **Configurações → Sistema → Sobre → Tipo de sistema**:
+
+| Arquitetura | Instalador | Portátil |
+|---|---|---|
+| **x64** (Intel/AMD) | [`YooFree-Setup-x64.exe`](../../releases/download/desktop-latest/YooFree-Setup-x64.exe) | [`YooFree-windows-x64.zip`](../../releases/download/desktop-latest/YooFree-windows-x64.zip) |
+| **ARM64** (Snapdragon, Galaxy Book Go, Surface ARM) | [`YooFree-Setup-arm64.exe`](../../releases/download/desktop-latest/YooFree-Setup-arm64.exe) | [`YooFree-windows-arm64.zip`](../../releases/download/desktop-latest/YooFree-windows-arm64.zip) |
+
+- **Instalador**: cria atalho no Menu Iniciar (e opcionalmente na Área de
+  Trabalho), com ícone próprio, e desinstala pelo Painel de Controle. Não exige
+  administrador.
+- **Portátil**: descompacte e rode `YooFree.exe` — não instala nada nem mexe no
+  registro.
+- Roda no **Windows 10/11** (ARM64 no Windows 11 ARM). O PyInstaller não faz
+  cross-compile: cada arquitetura é gerada no runner nativo correspondente em
+  `.github/workflows/desktop-windows.yml` (PyAV/FFmpeg empacotado, sem depender
+  de codecs instalados).
+- O `.exe` não tem assinatura de código paga: o SmartScreen pode avisar na
+  primeira execução — **Mais informações → Executar assim mesmo**.
+- Grava em `%USERPROFILE%\Videos\YooFree\`.
 
 ## Uso
 
@@ -376,7 +401,7 @@ No CI, os mesmos valores vêm de secrets (`YOOFREE_KEYSTORE_BASE64`,
 `YOOFREE_STORE_PASSWORD`, `YOOFREE_KEY_ALIAS`, `YOOFREE_KEY_PASSWORD`) e o build
 cai para debug se eles não existirem.
 
-**Desktop (Linux e macOS)** — Python 3.9+:
+**Desktop (Linux, macOS e Windows)** — Python 3.9+:
 
 ```bash
 cd desktop
@@ -394,6 +419,11 @@ usa o runner `macos-14`/`macos-15-intel`):
 ```bash
 bash packaging/build-macos.sh           # YooFree-<versão>-<arch>.dmg + .zip
 ```
+
+No **Windows** o build também roda só no CI (`.github/workflows/desktop-windows.yml`),
+em `windows-latest` (x64) e `windows-11-arm` (ARM64): PyInstaller gera
+`YooFree.exe`, um smoke test (`--selftest`) confere Qt + FFmpeg empacotados, o
+`.zip` portátil é montado e o Inno Setup gera o instalador.
 
 O AppImage é montado no CI com PyInstaller (onedir) + `appimagetool` em
 `ubuntu-22.04` (glibc 2.35) e força o backend PyAV, sem depender do GStreamer do
@@ -434,6 +464,9 @@ gh workflow run desktop-linux.yml -f release_tag=desktop-v0.3.1
 
 # Desktop macOS: publica arm64 (.dmg/.zip) e x86_64 na mesma tag
 gh workflow run desktop-macos.yml -f release_tag=desktop-v0.3.1
+
+# Desktop Windows: publica instalador (.exe) e portatil (.zip) x64 e arm64
+gh workflow run desktop-windows.yml -f release_tag=desktop-v0.3.1
 ```
 
 O F-Droid pega a versão nova sozinho: o metadata em `fdroiddata` usa
@@ -452,13 +485,13 @@ app/          app Android (Kotlin + Compose)
   src/test/       testes unitários de JVM
 desktop/      app desktop (Python + PySide6)
   yoofree/        cliente RTSP, depacketizer HEVC, muxer MP4, UI
-  packaging/      install.sh, uninstall.sh, build do AppImage/tar.gz e do .dmg/.app
+  packaging/      install.sh, uninstall.sh, build do AppImage/tar.gz, .dmg/.app e instalador Windows (.iss)
 assets/       ícone (SVG) + QR do Pix
 site/         página oficial (GitHub Pages)
 docs/         pesquisa de protocolo (engenharia reversa dos apps oficiais)
 fastlane/     metadata de loja (changelogs por versão, em en-US e pt-BR)
 scripts/      toolchain Android local
-.github/      workflows (APK assinado, desktop Linux/macOS e Pages)
+.github/      workflows (APK assinado, desktop Linux/macOS/Windows e Pages)
 ```
 
 ### Testes locais (Waydroid)
@@ -500,11 +533,9 @@ Ambiente de teste no desktop (sem celular físico), montado em 2026-11:
 
 ## TODO
 
-1. 🪟 **Versão Windows** — instalador (`.exe`/NSIS) + portátil (`.zip`), x64 e
-   ARM64. O código do desktop já roda em Windows com PyAV
-   (`desktop/yoofree/player_av.py`); falta empacotar e publicar — o workflow
-   `desktop-windows.yml` existe mas está desativado (só roda manualmente), e as
-   releases devem entrar como `desktop-v<versão>` junto do Linux.
+1. ✅ **Windows 0.3.0** — instalador (`.exe`/Inno Setup) + portátil (`.zip`), x64
+   e ARM64 (Snapdragon, Galaxy Book Go, Surface ARM), publicados no GitHub
+   Actions (`desktop-windows.yml`) com smoke test de Qt + FFmpeg.
 2. 🍎 **Versão iOS** — app nativo (Swift + AVFoundation). O que falta é portar o
    cliente RTSP mínimo e o muxer MP4 para Swift; a App Store também exige conta
    paga de desenvolvedor para distribuir. Alternativa de curto prazo: exibir a

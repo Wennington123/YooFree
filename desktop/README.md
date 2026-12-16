@@ -125,8 +125,8 @@ Escolha pela arquitetura (**Configurações → Sistema → Sobre → Tipo de si
 
 | Arquitetura | Instalador | Portátil |
 |---|---|---|
-| x64 (Intel/AMD) | `YooFree-Setup-x64.exe` | `YooFree-windows-x64.zip` |
-| ARM64 (Snapdragon/Surface ARM) | `YooFree-Setup-arm64.exe` | `YooFree-windows-arm64.zip` |
+| x64 (Intel/AMD) | [`YooFree-Setup-x64.exe`](https://github.com/Wennington123/YooFree/releases/download/desktop-latest/YooFree-Setup-x64.exe) | [`YooFree-windows-x64.zip`](https://github.com/Wennington123/YooFree/releases/download/desktop-latest/YooFree-windows-x64.zip) |
+| ARM64 (Snapdragon, Galaxy Book Go, Surface ARM) | [`YooFree-Setup-arm64.exe`](https://github.com/Wennington123/YooFree/releases/download/desktop-latest/YooFree-Setup-arm64.exe) | [`YooFree-windows-arm64.zip`](https://github.com/Wennington123/YooFree/releases/download/desktop-latest/YooFree-windows-arm64.zip) |
 
 **Instalador**: cria atalho no Menu Iniciar (e opcionalmente na Área de Trabalho),
 com ícone próprio, e desinstala pelo Painel de Controle. Não exige admin.
@@ -137,6 +137,12 @@ com ícone próprio, e desinstala pelo Painel de Controle. Não exige admin.
 > **Mais informações → Executar assim mesmo**.
 
 Os vídeos vão para `%USERPROFILE%\Videos\YooFree\`.
+
+Versão atual: **0.3.0**. O build é feito só no GitHub Actions
+(`.github/workflows/desktop-windows.yml`): PyInstaller no runner nativo de cada
+arquitetura (`windows-latest` para x64 e `windows-11-arm` para ARM64) e Inno
+Setup para o instalador. O PyInstaller não faz cross-compile — não dá para
+gerar ARM64 a partir de um PC x64.
 
 ---
 

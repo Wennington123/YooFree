@@ -1,8 +1,26 @@
 name: desktop-windows
 
-# Desativado: foco atual e Android. Roda apenas manualmente (workflow_dispatch).
+# Instalador (Inno Setup) + portatil (.zip) do cliente desktop para Windows.
+# Duas arquiteturas: x64 (Intel/AMD) e arm64 (Snapdragon, Galaxy Book Go,
+# Surface ARM). Roda nos runners Windows gratuitos do GitHub.
 on:
+  push:
+    branches: [ main ]
+    paths:
+      - 'desktop/**'
+      - 'assets/**'
+      - '.github/workflows/desktop-windows.yml'
+  pull_request:
+    paths:
+      - 'desktop/**'
+      - 'assets/**'
+      - '.github/workflows/desktop-windows.yml'
   workflow_dispatch:
+    inputs:
+      release_tag:
+        description: 'Tag da release (ex.: desktop-v0.3.0). Vazio = apenas builda.'
+        required: false
+        default: ''
 
 permissions:
   contents: write
@@ -12,7 +30,8 @@ concurrency:
   cancel-in-progress: ${{ github.event_name != 'workflow_dispatch' }}
 
 jobs:
-  build:
+  windows:
+    name: Windows ${{ matrix.arch }}
     strategy:
       fail-fast: false
       matrix:
@@ -30,34 +49,65 @@ jobs:
         with:
           python-version: '3.12'
           architecture: ${{ matrix.arch }}
+          cache: pip
+          cache-dependency-path: desktop/requirements.txt
 
-      - name: Instalar dependencias
-        run: pip install PySide6 av numpy pyinstaller
+      - name: Dependencias Python
+        run: pip install -r desktop/requirements.txt pyinstaller
+
+      - name: Descobrir versao
+        shell: pwsh
+        run: |
+          $line = Select-String -Path desktop\yoofree\__init__.py -Pattern '__version__\s*=\s*"([^"]+)"'
+          if (-not $line) { throw "versao nao encontrada em __init__.py" }
+          $ver = $line.Matches[0].Groups[1].Value
+          Write-Host "versao $ver"
+          "VERSION=$ver" | Out-File -FilePath $env:GITHUB_ENV -Append
 
       - name: Build do executavel
         working-directory: desktop
-        run: >
-          pyinstaller --noconfirm --windowed --name YooFree
-          --icon ..\assets\icon.ico
-          --collect-submodules yoofree
-          --collect-binaries av
-          --collect-data av
-          --hidden-import numpy
-          --hidden-import av
-          --hidden-import av.codec
-          --hidden-import av.video
-          --exclude-module PySide6.QtWebEngineCore
-          --exclude-module PySide6.QtWebEngineWidgets
-          --exclude-module PySide6.Qt3DCore
-          --exclude-module PySide6.QtMultimedia
-          --exclude-module PySide6.QtCharts
-          --exclude-module PySide6.QtPdf
-          --exclude-module tkinter
-          main.py
+        shell: pwsh
+        run: |
+          pyinstaller --noconfirm --clean --windowed --name YooFree `
+            --icon ..\assets\icon.ico `
+            --distpath dist --workpath build\work --specpath build `
+            --collect-submodules yoofree `
+            --collect-data yoofree `
+            --collect-binaries av `
+            --collect-data av `
+            --collect-submodules keyring `
+            --copy-metadata keyring `
+            --hidden-import numpy `
+            --hidden-import av `
+            --hidden-import av.codec `
+            --hidden-import av.video `
+            --exclude-module PySide6.QtWebEngineCore `
+            --exclude-module PySide6.QtWebEngineWidgets `
+            --exclude-module PySide6.Qt3DCore `
+            --exclude-module PySide6.QtMultimedia `
+            --exclude-module PySide6.QtCharts `
+            --exclude-module PySide6.QtPdf `
+            --exclude-module tkinter `
+            --exclude-module gi `
+            main.py
+          if ($LASTEXITCODE -ne 0) { throw "pyinstaller falhou ($LASTEXITCODE)" }
+          if (-not (Test-Path .\dist\YooFree\YooFree.exe)) { throw "YooFree.exe nao gerado" }
+
+      - name: Smoke test (Qt + FFmpeg carregam de dentro do exe)
+        working-directory: desktop
+        shell: pwsh
+        env:
+          QT_QPA_PLATFORM: offscreen
+          YOOFREE_PLAYER: av
+        run: |
+          $p = Start-Process -FilePath ".\dist\YooFree\YooFree.exe" -ArgumentList "--selftest" -Wait -PassThru -NoNewWindow
+          if ($p.ExitCode -ne 0) { throw "selftest falhou ($($p.ExitCode))" }
 
       - name: Pacote portatil (zip)
         shell: pwsh
-        run: Compress-Archive -Path desktop/dist/YooFree/* -DestinationPath "YooFree-windows-${{ matrix.arch }}.zip"
+        run: |
+          $ver = $env:VERSION
+          Compress-Archive -Path desktop/dist/YooFree/* -DestinationPath "YooFree-$ver-windows-${{ matrix.arch }}.zip"
 
       - name: Instalar Inno Setup
         shell: pwsh
@@ -76,30 +126,99 @@ jobs:
         working-directory: desktop/packaging
         shell: pwsh
         run: |
-          & $env:ISCC "/DArch=${{ matrix.arch }}" "yoofree.iss"
-          Get-ChildItem ..\dist_installer | Select-Object Name,Length
+          $ver = $env:VERSION
+          & $env:ISCC "/DArch=${{ matrix.arch }}" "/DAppVersion=$ver" "yoofree.iss"
+          if ($LASTEXITCODE -ne 0) { throw "ISCC falhou ($LASTEXITCODE)" }
+          Copy-Item "..\dist_installer\YooFree-Setup-${{ matrix.arch }}.exe" "..\..\YooFree-Setup-$ver-${{ matrix.arch }}.exe"
+          Get-ChildItem ..\..\YooFree-Setup-*.exe | Select-Object Name,Length
 
       - name: Publicar artifact
         uses: actions/upload-artifact@v4
         with:
           name: yoofree-windows-${{ matrix.arch }}
           path: |
-            YooFree-windows-${{ matrix.arch }}.zip
-            desktop/dist_installer/YooFree-Setup-${{ matrix.arch }}.exe
+            YooFree-${{ env.VERSION }}-windows-${{ matrix.arch }}.zip
+            YooFree-Setup-${{ env.VERSION }}-${{ matrix.arch }}.exe
           if-no-files-found: error
 
-      - name: Anexar ao release
-        if: github.ref == 'refs/heads/main'
-        shell: pwsh
+  # Publica as duas arquiteturas juntas, no mesmo padrao do macOS.
+  publish:
+    if: inputs.release_tag != ''
+    needs: windows
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: yoofree-windows-*
+          merge-multiple: true
+          path: assets-windows
+
+      - name: Publicar na release
         env:
           GH_TOKEN: ${{ github.token }}
+          # o job de publicacao nao faz checkout: sem GH_REPO o gh nao sabe
+          # qual repositorio usar ("fatal: not a git repository")
+          GH_REPO: ${{ github.repository }}
+          TAG: ${{ inputs.release_tag }}
+          SHA: ${{ github.sha }}
         run: |
-          gh release view v0.1 *> $null
-          if ($LASTEXITCODE -eq 0) {
-            gh release upload v0.1 `
-              "YooFree-windows-${{ matrix.arch }}.zip" `
-              "desktop/dist_installer/YooFree-Setup-${{ matrix.arch }}.exe" `
-              --clobber
-          } else {
-            Write-Host "release v0.1 ainda nao existe; so artifact"
-          }
+          cd assets-windows
+          ls -lh
+          VERSION="$(ls YooFree-Setup-*-x64.exe | sed -E 's#^YooFree-Setup-(.*)-x64\.exe$#\1#')"
+          [ -n "$VERSION" ] || { echo "versao nao encontrada"; exit 1; }
+
+          # nomes fixos no alias desktop-latest: o README/site apontam para
+          # releases/download/desktop-latest/<arquivo>
+          for arch in x64 arm64; do
+            cp "YooFree-${VERSION}-windows-${arch}.zip" "YooFree-windows-${arch}.zip"
+            cp "YooFree-Setup-${VERSION}-${arch}.exe" "YooFree-Setup-${arch}.exe"
+          done
+          ASSETS=()
+          for arch in x64 arm64; do
+            ASSETS+=(
+              "YooFree-${VERSION}-windows-${arch}.zip"
+              "YooFree-Setup-${VERSION}-${arch}.exe"
+              "YooFree-windows-${arch}.zip"
+              "YooFree-Setup-${arch}.exe"
+            )
+          done
+
+          NOTES="Desktop Windows ${VERSION} (tag ${TAG}), commit ${SHA:0:7}
+          - YooFree-Setup-x64.exe: instalador para Windows 10/11 x64 (Intel/AMD)
+          - YooFree-windows-x64.zip: versao portatil x64 (descompactar e rodar YooFree.exe)
+          - YooFree-Setup-arm64.exe: instalador para Windows 11 ARM64 (Snapdragon, Galaxy Book Go, Surface ARM)
+          - YooFree-windows-arm64.zip: versao portatil ARM64
+          Sem assinatura de codigo (conta paga): o SmartScreen pode avisar na primeira execucao.
+          Clique em Mais informacoes > Executar assim mesmo."
+
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release upload "$TAG" "${ASSETS[@]}" --clobber
+            BODY="$(gh release view "$TAG" --json body -q .body)"
+            if ! printf '%s' "$BODY" | grep -qi "Windows"; then
+              printf '%s\n\n%s\n' "$BODY" "$NOTES" > release-notes.txt
+              gh release edit "$TAG" --notes-file release-notes.txt
+            fi
+          else
+            gh release create "$TAG" "${ASSETS[@]}" \
+              --target "$SHA" \
+              --title "YooFree desktop ${VERSION}" \
+              --notes "$NOTES"
+          fi
+
+          # alias rolling: link estavel, independente de quantas releases existam
+          if ! gh release view desktop-latest >/dev/null 2>&1; then
+            gh release create desktop-latest --target "$SHA" --prerelease \
+              --title "YooFree desktop (latest)" \
+              --notes "Aponta sempre para os pacotes mais recentes do desktop.
+          Os arquivos versionados ficam na release desktop-v<versao>."
+          fi
+          gh release upload desktop-latest \
+            YooFree-windows-x64.zip YooFree-windows-arm64.zip \
+            YooFree-Setup-x64.exe YooFree-Setup-arm64.exe --clobber
+          LATEST_BODY="$(gh release view desktop-latest --json body -q .body)"
+          if ! printf '%s' "$LATEST_BODY" | grep -qi "Windows"; then
+            printf '%s\n%s\n' "$LATEST_BODY" \
+              "Windows (x64 e ARM64): YooFree-windows-<arch>.zip (portatil) e YooFree-Setup-<arch>.exe (instalador)." \
+              > latest-notes.txt
+            gh release edit desktop-latest --notes-file latest-notes.txt
+          fi

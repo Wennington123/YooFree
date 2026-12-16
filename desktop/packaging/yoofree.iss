@@ -9,8 +9,10 @@
 #ifndef Arch
   #define Arch "x64"
 #endif
+#ifndef AppVersion
+  #define AppVersion "0.3.0"
+#endif
 #define AppName "YooFree"
-#define AppVersion "0.1"
 #define AppExeName "YooFree.exe"
 
 #if Arch == "arm64"
