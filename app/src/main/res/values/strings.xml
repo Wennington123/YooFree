@@ -109,4 +109,43 @@
     <string name="report_log_summary">Event log</string>
     <string name="report_connected">Connected</string>
     <string name="report_recording">Recording</string>
+    <string name="report_screen">Screen</string>
+    <string name="report_doze">Doze</string>
+    <string name="report_battery_opt">Battery optimization</string>
+    <string name="report_wifi">Wi-Fi</string>
+    <string name="report_ptz_mode">PTZ mode</string>
+    <string name="report_no_events">No camera session recorded yet. Connect to the camera, reproduce the problem and send the report.</string>
+    <string name="action_save_report">Save report to file</string>
+    <string name="report_saved_toast">Report saved</string>
+    <string name="report_save_failed">Could not save the report</string>
+
+    <!-- Address validation / compatibility -->
+    <string name="status_invalid_address">Invalid address — use IP, IP:port or rtsp://user:pass@IP:port/path</string>
+    <string name="hint_camera_ip">192.168.1.2 or rtsp://…</string>
+    <string name="error_invalid_address">Invalid address (use IP, IP:port or rtsp://…)</string>
+    <string name="action_back">Back</string>
+
+    <!-- Battery / Doze -->
+    <string name="battery_hint_title">Connection drops may be battery saving</string>
+    <string name="battery_hint_body">Allow YooFree to run without battery optimization (Settings → Battery → YooFree → Don\'t optimize).</string>
+    <string name="battery_hint_action">Open</string>
+    <string name="battery_hint_failed">Could not open battery settings</string>
+    <string name="battery_opt_title">Battery optimization</string>
+    <string name="battery_opt_desc">If the Wi-Fi sleeps in the background, allow YooFree to run without optimization for long sessions.</string>
+    <string name="battery_opt_open">Open</string>
+
+    <!-- PTZ mode -->
+    <string name="ptz_mode_title">PTZ protocol</string>
+    <string name="ptz_mode_auto">Auto</string>
+    <string name="ptz_mode_rtsp">RTSP</string>
+    <string name="ptz_mode_onvif">ONVIF</string>
+    <string name="ptz_mode_desc">Auto tries ONVIF (port 5000) and falls back to RTSP. Applies on the next connection.</string>
+
+    <!-- Release notification (opt-in) -->
+    <string name="update_notify_title">Notify me of new releases</string>
+    <string name="update_notify_desc">Daily check on GitHub while enabled (opt-in). Off by default; opens the APK in the browser. F-Droid may take longer.</string>
+    <string name="update_notify_denied">Notification permission denied; release notice stays off</string>
+    <string name="update_channel_name">App updates</string>
+    <string name="update_notification_title">YooFree %1$s available</string>
+    <string name="update_notification_text">Tap to download the APK (same signature; F-Droid may take longer).</string>
 </resources>

@@ -30,32 +30,35 @@ object UpdateChecker {
 
     /** null = ja esta na ultima; Update = ha versao nova. */
     suspend fun check(): Result<Update?> = withContext(Dispatchers.IO) {
-        runCatching {
-            val conn = (URL(RELEASES_API).openConnection() as HttpURLConnection).apply {
-                connectTimeout = 8_000
-                readTimeout = 8_000
-                setRequestProperty("Accept", "application/vnd.github+json")
-                setRequestProperty("User-Agent", "YooFree/${BuildConfig.VERSION_NAME}")
+        runCatching { checkNow() }
+    }
+
+    /** Versao bloqueante, usada pelo JobScheduler (fora da main thread). */
+    fun checkNow(): Update? {
+        val conn = (URL(RELEASES_API).openConnection() as HttpURLConnection).apply {
+            connectTimeout = 8_000
+            readTimeout = 8_000
+            setRequestProperty("Accept", "application/vnd.github+json")
+            setRequestProperty("User-Agent", "YooFree/${BuildConfig.VERSION_NAME}")
+        }
+        try {
+            if (conn.responseCode !in 200..299) throw IOException("HTTP ${conn.responseCode}")
+            val body = conn.inputStream.bufferedReader().use { it.readText() }
+            val releases = JSONArray(body)
+            var best: IntArray? = null
+            for (i in 0 until releases.length()) {
+                val r = releases.getJSONObject(i)
+                if (r.optBoolean("draft") || r.optBoolean("prerelease")) continue
+                val tag = r.optString("tag_name").trim()
+                val m = Regex("^v(\\d+)\\.(\\d+)\\.(\\d+)$").find(tag) ?: continue
+                val parts = m.groupValues.drop(1).map { it.toInt() }.toIntArray()
+                if (best == null || isNewer(parts, best!!)) best = parts
             }
-            try {
-                if (conn.responseCode !in 200..299) throw IOException("HTTP ${conn.responseCode}")
-                val body = conn.inputStream.bufferedReader().use { it.readText() }
-                val releases = JSONArray(body)
-                var best: IntArray? = null
-                for (i in 0 until releases.length()) {
-                    val r = releases.getJSONObject(i)
-                    if (r.optBoolean("draft") || r.optBoolean("prerelease")) continue
-                    val tag = r.optString("tag_name").trim()
-                    val m = Regex("^v(\\d+)\\.(\\d+)\\.(\\d+)$").find(tag) ?: continue
-                    val parts = m.groupValues.drop(1).map { it.toInt() }.toIntArray()
-                    if (best == null || isNewer(parts, best!!)) best = parts
-                }
-                val latest = best ?: return@runCatching null
-                val current = parse(BuildConfig.VERSION_NAME) ?: return@runCatching null
-                if (isNewer(latest, current)) Update(latest.joinToString(".")) else null
-            } finally {
-                conn.disconnect()
-            }
+            val latest = best ?: return null
+            val current = parse(BuildConfig.VERSION_NAME) ?: return null
+            return if (isNewer(latest, current)) Update(latest.joinToString(".")) else null
+        } finally {
+            conn.disconnect()
         }
     }
 
@@ -63,7 +66,7 @@ object UpdateChecker {
         version.trim().split('.').mapNotNull { it.takeWhile(Char::isDigit).toIntOrNull() }
             .takeIf { it.size == 3 }?.toIntArray()
 
-    private fun isNewer(a: IntArray, b: IntArray): Boolean {
+    internal fun isNewer(a: IntArray, b: IntArray): Boolean {
         for (i in 0 until 3) {
             if (a[i] != b[i]) return a[i] > b[i]
         }

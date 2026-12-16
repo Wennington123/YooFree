@@ -109,4 +109,43 @@
     <string name="report_log_summary">Log de eventos</string>
     <string name="report_connected">Conectado</string>
     <string name="report_recording">Gravando</string>
+    <string name="report_screen">Tela</string>
+    <string name="report_doze">Doze</string>
+    <string name="report_battery_opt">Otimização de bateria</string>
+    <string name="report_wifi">Wi-Fi</string>
+    <string name="report_ptz_mode">Modo PTZ</string>
+    <string name="report_no_events">Nenhuma sessão da câmera registrada ainda. Conecte à câmera, reproduza o problema e envie o relatório.</string>
+    <string name="action_save_report">Salvar relatório em arquivo</string>
+    <string name="report_saved_toast">Relatório salvo</string>
+    <string name="report_save_failed">Não foi possível salvar o relatório</string>
+
+    <!-- Address validation / compatibility -->
+    <string name="status_invalid_address">Endereço inválido — use IP, IP:porta ou rtsp://usuário:senha@IP:porta/caminho</string>
+    <string name="hint_camera_ip">192.168.1.2 ou rtsp://…</string>
+    <string name="error_invalid_address">Endereço inválido (use IP, IP:porta ou rtsp://…)</string>
+    <string name="action_back">Voltar</string>
+
+    <!-- Battery / Doze -->
+    <string name="battery_hint_title">As quedas podem ser economia de bateria</string>
+    <string name="battery_hint_body">Libere o YooFree da otimização de bateria (Configurações → Bateria → YooFree → Não otimizar).</string>
+    <string name="battery_hint_action">Abrir</string>
+    <string name="battery_hint_failed">Não foi possível abrir as configurações de bateria</string>
+    <string name="battery_opt_title">Otimização de bateria</string>
+    <string name="battery_opt_desc">Se o Wi‑Fi dorme em segundo plano, libere o YooFree da otimização para sessões longas.</string>
+    <string name="battery_opt_open">Abrir</string>
+
+    <!-- PTZ mode -->
+    <string name="ptz_mode_title">Protocolo PTZ</string>
+    <string name="ptz_mode_auto">Automático</string>
+    <string name="ptz_mode_rtsp">RTSP</string>
+    <string name="ptz_mode_onvif">ONVIF</string>
+    <string name="ptz_mode_desc">Automático tenta ONVIF (porta 5000) e cai para RTSP. Vale na próxima conexão.</string>
+
+    <!-- Release notification (opt-in) -->
+    <string name="update_notify_title">Avisar quando sair versão nova</string>
+    <string name="update_notify_desc">Verificação diária no GitHub enquanto ligado (opt-in). Desligado por padrão; abre o APK no navegador. O F-Droid pode demorar mais.</string>
+    <string name="update_notify_denied">Permissão de notificação negada; o aviso de release continua desligado</string>
+    <string name="update_channel_name">Atualizações do app</string>
+    <string name="update_notification_title">YooFree %1$s disponível</string>
+    <string name="update_notification_text">Toque para baixar o APK (mesma assinatura; o F-Droid pode demorar).</string>
 </resources>

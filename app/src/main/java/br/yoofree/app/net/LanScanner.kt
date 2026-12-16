@@ -12,7 +12,7 @@ import java.util.concurrent.atomic.AtomicBoolean
  * Descobre cameras IP na rede local.
  *
  * 1. acha a /24 do proprio aparelho (sem permissao extra, so NetworkInterface);
- * 2. testa a porta RTSP (554) de cada host em paralelo;
+ * 2. testa as portas RTSP 554 (Yoosee/GW), 10554 e 10555 (O-KAM/VeePai/QC12);
  * 3. confirma que o host responde RTSP com OPTIONS (evita falso positivo).
  *
  * Callbacks podem vir de threads de trabalho; quem consome deve postar na main.
@@ -44,7 +44,12 @@ class LanScanner(
                     if (cancelled.get()) break
                     pool.execute {
                         if (cancelled.get()) return@execute
-                        if (looksLikeCamera(host)) onFound(host)
+                        for (port in PORTS) {
+                            if (looksLikeCamera(host, port)) {
+                                onFound(if (port == 554) host else "$host:$port")
+                                break
+                            }
+                        }
                     }
                 }
             } finally {
@@ -88,14 +93,14 @@ class LanScanner(
         return out
     }
 
-    private fun looksLikeCamera(ip: String): Boolean {
+    private fun looksLikeCamera(ip: String, port: Int): Boolean {
         val socket = Socket()
         return try {
             socket.tcpNoDelay = true
-            socket.connect(InetSocketAddress(ip, RTSP_PORT), CONNECT_TIMEOUT_MS)
+            socket.connect(InetSocketAddress(ip, port), CONNECT_TIMEOUT_MS)
             socket.soTimeout = READ_TIMEOUT_MS
             val out = socket.getOutputStream()
-            val request = "OPTIONS rtsp://$ip/ RTSP/1.0\r\n" +
+            val request = "OPTIONS rtsp://$ip:$port/ RTSP/1.0\r\n" +
                 "CSeq: 1\r\n" +
                 "User-Agent: YooFree\r\n\r\n"
             out.write(request.toByteArray(Charsets.US_ASCII))
@@ -114,7 +119,7 @@ class LanScanner(
 
     private companion object {
         const val TAG = "YooFree-SCAN"
-        const val RTSP_PORT = 554
+        val PORTS = intArrayOf(554, 10554, 10555)
         const val CONNECT_TIMEOUT_MS = 350
         const val READ_TIMEOUT_MS = 700
     }

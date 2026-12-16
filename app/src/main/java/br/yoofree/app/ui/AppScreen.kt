@@ -5,12 +5,18 @@ import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.graphics.SurfaceTexture
 import android.net.Uri
+import android.os.Build
+import android.provider.Settings
 import android.view.Surface
 import android.view.TextureView
 import android.view.WindowManager
 import android.widget.Toast
+import androidx.activity.compose.BackHandler
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
@@ -118,12 +124,15 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
+import androidx.core.content.ContextCompat
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
 import androidx.lifecycle.viewmodel.compose.viewModel
 import br.yoofree.app.CameraViewModel
 import br.yoofree.app.R
+import br.yoofree.app.net.NetAddress
+import br.yoofree.app.net.UpdateScheduler
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
@@ -138,7 +147,13 @@ fun YooFreeApp(onThemeMode: (ThemeMode) -> Unit = {}) {
     if (vm.host.isEmpty()) vm.host = prefs.getString("host", "") ?: ""
     if (vm.password.isEmpty()) vm.password = prefs.getString("pass", "") ?: ""
     vm.ptzInvert = prefs.getBoolean("ptzInvert", false)
+    vm.ptzMode = prefs.getString("ptzMode", "auto") ?: "auto"
     var showSettings by remember { mutableStateOf(false) }
+
+    // Aviso de release opt-in: se ligado, reagenda a checagem diaria ao abrir.
+    LaunchedEffect(Unit) {
+        UpdateScheduler.onChange(context.applicationContext)
+    }
 
     // Mantem a tela acordada enquanto ha stream rodando. Sem isso o display apaga
     // no timeout do sistema e o video congela/pauza (nada mais mantinha vivo: nem
@@ -182,6 +197,48 @@ fun YooFreeApp(onThemeMode: (ThemeMode) -> Unit = {}) {
 }
 
 @Composable
+private fun BatteryHintCard(vm: CameraViewModel, compact: Boolean = false) {
+    val context = LocalContext.current
+    Surface(
+        shape = MaterialTheme.shapes.large,
+        color = MaterialTheme.colorScheme.surfaceContainerHigh,
+        modifier = Modifier.fillMaxWidth(),
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            Column(Modifier.weight(1f)) {
+                Text(
+                    stringResource(R.string.battery_hint_title),
+                    color = TextHigh,
+                    style = MaterialTheme.typography.labelMedium,
+                )
+                if (!compact) {
+                    Text(
+                        stringResource(R.string.battery_hint_body),
+                        color = TextLow,
+                        style = MaterialTheme.typography.bodySmall,
+                    )
+                }
+            }
+            OutlinedButton(
+                onClick = {
+                    runCatching {
+                        context.startActivity(Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS))
+                    }.onFailure {
+                        Toast.makeText(context, context.getString(R.string.battery_hint_failed), Toast.LENGTH_SHORT).show()
+                    }
+                    vm.batteryHint = false
+                },
+                shape = CircleShape,
+            ) { Text(stringResource(R.string.battery_hint_action), style = MaterialTheme.typography.labelMedium) }
+        }
+    }
+}
+
+@Composable
 private fun PortraitScreen(
     vm: CameraViewModel,
     prefs: android.content.SharedPreferences,
@@ -199,6 +256,7 @@ private fun PortraitScreen(
     ) {
         Header(vm, onOpenSettings)
         VideoSurface(vm, Modifier.fillMaxWidth().weight(1f)) { surfaceReady = it }
+        if (vm.batteryHint) BatteryHintCard(vm)
         ConnectArea(vm, prefs, surfaceReady)
         ControlDock(vm)
     }
@@ -653,10 +711,16 @@ private fun ConnectArea(
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
+                    val hostError = vm.host.isNotBlank() && NetAddress.parse(vm.host) == null
                     OutlinedTextField(
                         value = vm.host,
                         onValueChange = { vm.host = it },
                         label = { Text(stringResource(R.string.label_camera_ip)) },
+                        placeholder = { Text(stringResource(R.string.hint_camera_ip), style = MaterialTheme.typography.bodySmall) },
+                        supportingText = if (hostError) {
+                            { Text(stringResource(R.string.error_invalid_address), color = MaterialTheme.colorScheme.error) }
+                        } else null,
+                        isError = hostError,
                         singleLine = true,
                         keyboardOptions = KeyboardOptions(
                             keyboardType = KeyboardType.Uri,
@@ -764,7 +828,7 @@ private fun ConnectButton(
             prefs.edit().putString("host", vm.host).putString("pass", vm.password).apply()
             vm.toggleConnection()
         },
-        enabled = vm.connected || (vm.host.isNotBlank() && surfaceReady),
+        enabled = vm.connected || (NetAddress.parse(vm.host) != null && surfaceReady),
         shape = CircleShape,
         colors = ButtonDefaults.buttonColors(
             containerColor = Accent,
@@ -1057,7 +1121,6 @@ private fun SettingsSheet(
 ) {
     val context = LocalContext.current
     val clipboard = LocalClipboardManager.current
-    val sheetState = rememberModalBottomSheetState()
     val version = remember {
         runCatching {
             context.packageManager.getPackageInfo(context.packageName, 0).versionName
@@ -1069,27 +1132,80 @@ private fun SettingsSheet(
     var checkingUpdate by remember { mutableStateOf(false) }
     var updateStatus by remember { mutableStateOf<String?>(null) }
     var updateVersion by remember { mutableStateOf<String?>(null) }
+    var updateNotify by remember { mutableStateOf(UpdateScheduler.isEnabled(context)) }
+    var pendingReport by remember { mutableStateOf("") }
 
-    ModalBottomSheet(
-        onDismissRequest = onDismiss,
-        sheetState = sheetState,
-        containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+    val notifPermission = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestPermission()
+    ) { granted ->
+        if (granted) {
+            updateNotify = true
+            UpdateScheduler.setEnabled(context, true)
+        } else {
+            updateNotify = false
+            UpdateScheduler.setEnabled(context, false)
+            Toast.makeText(context, context.getString(R.string.update_notify_denied), Toast.LENGTH_SHORT).show()
+        }
+    }
+    val saveReport = rememberLauncherForActivityResult(
+        ActivityResultContracts.CreateDocument("text/plain")
+    ) { uri ->
+        if (uri != null) {
+            runCatching {
+                context.contentResolver.openOutputStream(uri)?.use { it.write(pendingReport.toByteArray()) }
+            }.onSuccess {
+                Toast.makeText(context, context.getString(R.string.report_saved_toast), Toast.LENGTH_SHORT).show()
+            }.onFailure {
+                Toast.makeText(context, context.getString(R.string.report_save_failed), Toast.LENGTH_SHORT).show()
+            }
+        }
+    }
+    fun setUpdateNotify(on: Boolean) {
+        if (on && Build.VERSION.SDK_INT >= 33 &&
+            ContextCompat.checkSelfPermission(context, android.Manifest.permission.POST_NOTIFICATIONS) !=
+            PackageManager.PERMISSION_GRANTED
+        ) {
+            notifPermission.launch(android.Manifest.permission.POST_NOTIFICATIONS)
+        } else {
+            updateNotify = on
+            UpdateScheduler.setEnabled(context, on)
+        }
+    }
+
+    BackHandler(onBack = onDismiss)
+
+    Surface(
+        modifier = Modifier.fillMaxSize(),
+        color = MaterialTheme.colorScheme.surfaceContainerLow,
         contentColor = TextHigh,
     ) {
         Column(
             modifier = Modifier
-                .fillMaxWidth()
-                .widthIn(max = 640.dp)
+                .fillMaxSize()
+                .safeDrawingPadding()
                 .verticalScroll(rememberScrollState())
                 .padding(horizontal = 20.dp)
                 .padding(bottom = 24.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
-            Text(
-                text = stringResource(R.string.settings_title),
-                color = TextHigh,
-                style = MaterialTheme.typography.titleLarge,
-            )
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                IconButton(onClick = onDismiss) {
+                    Icon(
+                        imageVector = Icons.Rounded.KeyboardArrowLeft,
+                        contentDescription = stringResource(R.string.action_back),
+                        tint = TextHigh,
+                    )
+                }
+                Text(
+                    text = stringResource(R.string.settings_title),
+                    color = TextHigh,
+                    style = MaterialTheme.typography.titleLarge,
+                )
+            }
 
             Text(stringResource(R.string.theme_title), color = TextLow, style = MaterialTheme.typography.labelMedium)
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -1141,6 +1257,59 @@ private fun SettingsSheet(
                         prefs.edit().putBoolean("ptzInvert", on).apply()
                     },
                 )
+            }
+
+            Text(stringResource(R.string.ptz_mode_title), color = TextLow, style = MaterialTheme.typography.labelMedium)
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                listOf(
+                    "auto" to R.string.ptz_mode_auto,
+                    "rtsp" to R.string.ptz_mode_rtsp,
+                    "onvif" to R.string.ptz_mode_onvif,
+                ).forEach { (id, label) ->
+                    FilterChip(
+                        selected = vm.ptzMode == id,
+                        onClick = {
+                            vm.ptzMode = id
+                            prefs.edit().putString("ptzMode", id).apply()
+                        },
+                        label = { Text(stringResource(label)) },
+                        colors = FilterChipDefaults.filterChipColors(
+                            selectedContainerColor = Accent,
+                            selectedLabelColor = OnAccent,
+                            labelColor = TextHigh,
+                        ),
+                    )
+                }
+            }
+            Text(
+                stringResource(R.string.ptz_mode_desc),
+                color = TextLow,
+                style = MaterialTheme.typography.bodySmall,
+            )
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                Column(Modifier.weight(1f)) {
+                    Text(stringResource(R.string.battery_opt_title), color = TextHigh, style = MaterialTheme.typography.bodyMedium)
+                    Text(
+                        stringResource(R.string.battery_opt_desc),
+                        color = TextLow,
+                        style = MaterialTheme.typography.bodySmall,
+                    )
+                }
+                OutlinedButton(
+                    onClick = {
+                        runCatching {
+                            context.startActivity(Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS))
+                        }.onFailure {
+                            Toast.makeText(context, context.getString(R.string.battery_hint_failed), Toast.LENGTH_SHORT).show()
+                        }
+                    },
+                    shape = CircleShape,
+                ) { Text(stringResource(R.string.battery_opt_open), style = MaterialTheme.typography.labelMedium) }
             }
 
             HorizontalDivider(color = Hairline)
@@ -1221,13 +1390,20 @@ private fun SettingsSheet(
             )
             OutlinedButton(
                 onClick = {
-                    val report = br.yoofree.app.diag.YooLog.buildReport(
-                        context,
-                        mapOf(
-                            context.getString(R.string.report_connected) to vm.connected.toString(),
-                            context.getString(R.string.report_recording) to vm.recording.toString(),
-                        ),
-                    )
+                    val hasEvents = br.yoofree.app.diag.YooLog.dump()
+                        .lineSequence().any { it.isNotBlank() && !it.startsWith("---") }
+                    if (!hasEvents) {
+                        Toast.makeText(
+                            context, context.getString(R.string.report_no_events), Toast.LENGTH_LONG
+                        ).show()
+                        return@OutlinedButton
+                    }
+                    val extras = LinkedHashMap<String, String>()
+                    extras[context.getString(R.string.report_connected)] = vm.connected.toString()
+                    extras[context.getString(R.string.report_recording)] = vm.recording.toString()
+                    extras.putAll(vm.diagExtra())
+                    val report = br.yoofree.app.diag.YooLog.buildReport(context, extras)
+                    pendingReport = report
                     val title = context.getString(
                         R.string.report_app_issue_title,
                         context.packageManager.getPackageInfo(context.packageName, 0).versionName,
@@ -1269,11 +1445,40 @@ private fun SettingsSheet(
                 shape = CircleShape,
                 modifier = Modifier.fillMaxWidth(),
             ) { Text(stringResource(R.string.action_send_report)) }
+            OutlinedButton(
+                onClick = {
+                    val extras = LinkedHashMap<String, String>()
+                    extras[context.getString(R.string.report_connected)] = vm.connected.toString()
+                    extras[context.getString(R.string.report_recording)] = vm.recording.toString()
+                    extras.putAll(vm.diagExtra())
+                    pendingReport = br.yoofree.app.diag.YooLog.buildReport(context, extras)
+                    saveReport.launch("last_report.txt")
+                },
+                shape = CircleShape,
+                modifier = Modifier.fillMaxWidth(),
+            ) { Text(stringResource(R.string.action_save_report)) }
 
             HorizontalDivider(color = Hairline)
 
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text(stringResource(R.string.version_line, version), color = TextHigh, style = MaterialTheme.typography.labelMedium)
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Column(Modifier.weight(1f)) {
+                        Text(stringResource(R.string.update_notify_title), color = TextHigh, style = MaterialTheme.typography.bodyMedium)
+                        Text(
+                            stringResource(R.string.update_notify_desc),
+                            color = TextLow,
+                            style = MaterialTheme.typography.bodySmall,
+                        )
+                    }
+                    Switch(
+                        checked = updateNotify,
+                        onCheckedChange = { setUpdateNotify(it) },
+                    )
+                }
                 OutlinedButton(
                     enabled = !checkingUpdate,
                     onClick = {

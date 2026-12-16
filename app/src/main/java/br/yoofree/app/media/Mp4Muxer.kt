@@ -18,8 +18,11 @@ class Mp4Muxer(
     private val vps: ByteArray? = null,
     private val width: Int = 1920,
     private val height: Int = 1080,
+    private val startAtKeyframe: Boolean = true,
     private val onError: (String) -> Unit = {}
 ) {
+    /** true = descarta AUs ate o primeiro keyframe (evita artifacts no inicio). */
+    @Volatile private var awaitingKeyframe = startAtKeyframe
     /** Largura/altura reais do SPS quando da para ler (AVC); senao, o default. */
     private val dims = if (avc) avcDimensions(sps) else null
     private val vWidth get() = dims?.first ?: width
@@ -53,15 +56,25 @@ class Mp4Muxer(
         mdatDataStart = out.filePointer
     }
 
+    /** Chamado quando a sessao reconecta: espera o proximo IDR para continuar. */
+    fun waitForNextKeyframe() {
+        awaitingKeyframe = true
+    }
+
     fun addAccessUnit(nals: List<ByteArray>, ptsUs: Long) {
         if (closed) return
+        val key = isKeyframe(nals)
+        if (awaitingKeyframe) {
+            if (!key) return
+            awaitingKeyframe = false
+        }
         val chunk = buildSample(nals) ?: return
         sizes.add(chunk.size)
         if (firstTs < 0) firstTs = ptsUs
         var ts = (ptsUs - firstTs) * TS / 1_000_000L
         if (times.isNotEmpty() && ts <= times.last()) ts = times.last() + 1
         times.add(ts)
-        if (isKeyframe(nals)) syncs.add(sizes.size)
+        if (key) syncs.add(sizes.size)
         try {
             out.write(chunk)
             sampleCount++
