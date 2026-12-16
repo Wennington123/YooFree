@@ -61,6 +61,7 @@ from . import __version__, update
 from .cameras import Camera, CameraStore, load_view, save_view
 from .hevc import HevcDepacketizer
 from .muxer import Mp4Muxer
+from .onvif_ptz import OnvifPtz
 from .dvrip import ACCOUNT_LOCKED, DEFAULT_PORT as DVRIP_PORT, PROFILE_DVRIP
 from .dvrip_live import EXTRA, MAIN, DvripLiveClient
 from .discovery import local_prefix
@@ -447,6 +448,7 @@ class CameraSession(QObject):
         self.player.error.connect(self.message)
         self._codecKnown.connect(self._on_codec)
         self.client = None
+        self.onvif = None
         self.worker = None
         self.codec = None
         self.path = None
@@ -492,6 +494,9 @@ class CameraSession(QObject):
                 name=self.name,
                 **callbacks,
             )
+            if profile == PROFILE_YOOSEE:
+                self.onvif = OnvifPtz(host, user=user, password=password)
+                self.onvif.probe()
         self.client.start()
 
     def stop(self):
@@ -502,6 +507,9 @@ class CameraSession(QObject):
             self.client.stop()
             self._old_clients.append(self.client)
             self.client = None
+        if self.onvif is not None:
+            self.onvif.shutdown()
+            self.onvif = None
         self._old_clients = [c for c in self._old_clients if c.alive]
         if self.worker is not None:
             self.worker.stop()
@@ -531,21 +539,40 @@ class CameraSession(QObject):
         return len(alive) + (1 if self.worker is not None and self.worker.alive else 0)
 
     def ptz(self, cmd):
-        if self.client is not None:
+        onvif = self.onvif
+        if onvif is not None and onvif.available:
+            # ONVIF primeiro (firmware 40.01.27 aceita ContinuousMove e fecha
+            # nos outros metodos); se falhar, repete pelo RTSP (issue #31).
+            onvif.send(cmd, on_fail=lambda: self._ptz_fallback(cmd, onvif))
+        elif self.client is not None:
             self.client.send_ptz(cmd)
+
+    def _ptz_fallback(self, cmd, onvif):
+        if onvif is not self.onvif:
+            return
+        onvif.available = False
+        client = self.client
+        if client is not None:
+            client.send_ptz(cmd)
 
     # ------------------------------------------------------------ callbacks
 
     def _emit_state(self, gen, kind, msg):
         if gen == self._gen:
+            if kind == RECONNECTING:
+                with self._rec_lock:
+                    if self.muxer is not None:
+                        self.muxer.wait_for_next_keyframe()
             self.stateChanged.emit(gen, kind, msg)
 
     def _on_codec(self, gen, codec):
         # thread da UI: o start do player (GStreamer cria QTimer) fica aqui
         if gen != self._gen or self.worker is None or codec == self.codec:
             return
-        if self.codec is not None:
-            # codec mudou numa reconexao: decoder novo
+        if self.codec is not None and codec != self.codec:
+            # codec mudou (reconexao ou reversao do palpite): decoder e CSD novos
+            self.stop_recording()
+            self.vps = self.sps = self.pps = None
             self.worker.stop()
             self.player.stop()
             self.worker = DecodeWorker(self.player, self.name)
@@ -599,7 +626,19 @@ class CameraSession(QObject):
         return self.muxer is not None
 
     def _capture_csd(self, nals, codec):
-        if (self.vps and self.sps and self.pps) or codec != "hevc":
+        if codec == "h264":
+            if self.sps and self.pps:
+                return
+            for n in nals:
+                if not n:
+                    continue
+                t = n[0] & 0x1F
+                if t == 7 and not self.sps:
+                    self.sps = n
+                elif t == 8 and not self.pps:
+                    self.pps = n
+            return
+        if codec != "hevc" or (self.vps and self.sps and self.pps):
             return
         for n in nals:
             if len(n) < 2:
@@ -626,14 +665,23 @@ class CameraSession(QObject):
             return f"Gravação salva: {Path(done.path).name} ({done.sample_count} quadros)"
         if self.client is None:
             return "Conecte a câmera para gravar"
-        if self.client.codec == "h264":
-            return "Gravação de H.264 ainda não suportada (so H.265)"
+        codec = self.client.codec
         with self._rec_lock:
-            if not (self.vps and self.sps and self.pps):
+            if codec == "h264":
+                ready = bool(self.sps and self.pps)
+            else:
+                ready = bool(self.vps and self.sps and self.pps)
+            if not ready:
                 return "Aguarde o vídeo iniciar para gravar"
             out_dir.mkdir(parents=True, exist_ok=True)
             name = "YooFree_" + dt.datetime.now().strftime("%Y%m%d_%H%M%S") + ".mp4"
-            self.muxer = Mp4Muxer(out_dir / name, self.vps, self.sps, self.pps)
+            self.muxer = Mp4Muxer(
+                out_dir / name,
+                self.vps if codec != "h264" else None,
+                self.sps,
+                self.pps,
+                avc=codec == "h264",
+            )
         return f"Gravando: {name}"
 
 

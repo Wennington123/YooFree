@@ -64,7 +64,7 @@ sem telemetria**. Só você e a sua câmera.
 | Plataforma | Pacote | Onde pegar |
 |---|---|---|
 | **Android** 7+ | `YooFree-1.1.0.apk` (assinado) | [APK direto](../../releases/download/android-latest/YooFree.apk) · [F-Droid](https://f-droid.org/packages/br.yoofree.app/) · [OpenAPK](https://www.openapk.net/yoofree/br.yoofree.app/) · [Zapstore](https://zapstore.dev/apps/br.yoofree.app) · [Komi Store](https://github-store.org/app?repo=Wennington123/YooFree) · [RepoStore](https://repostore.in/) |
-| **Linux** x86_64 | `YooFree-x86_64.AppImage` 0.2.1 (sem root, 116 MB) | [AppImage direto](../../releases/download/desktop-latest/YooFree-x86_64.AppImage) · [tar.gz + install.sh](../../releases/download/desktop-latest/yoofree-desktop.tar.gz) |
+| **Linux** x86_64 | `YooFree-x86_64.AppImage` 0.3.1 (sem root) | [AppImage direto](../../releases/download/desktop-latest/YooFree-x86_64.AppImage) · [tar.gz + install.sh](../../releases/download/desktop-latest/yoofree-desktop.tar.gz) |
 | **macOS** Apple Silicon | `YooFree-arm64.dmg` 0.3.0 (M1/M2/M3/M4) | [DMG direto](../../releases/download/desktop-latest/YooFree-arm64.dmg) · [.zip](../../releases/download/desktop-latest/YooFree-arm64.zip) |
 | **macOS** Intel | `YooFree-x86_64.dmg` 0.3.0 | [DMG direto](../../releases/download/desktop-latest/YooFree-x86_64.dmg) · [.zip](../../releases/download/desktop-latest/YooFree-x86_64.zip) |
 | **Windows** x64 | `YooFree-Setup-x64.exe` 0.3.0 (Intel/AMD) | [Instalador](../../releases/download/desktop-latest/YooFree-Setup-x64.exe) · [portátil .zip](../../releases/download/desktop-latest/YooFree-windows-x64.zip) |
@@ -72,10 +72,10 @@ sem telemetria**. Só você e a sua câmera.
 | **iOS** | 🚧 em desenvolvimento | [acompanhe](#todo) |
 
 As versões são publicadas separadas por plataforma: tags `v1.x` (Android) e
-`desktop-v0.x` (Linux, macOS e Windows). No momento o macOS e o Windows estão
-na 0.3.0 e o Linux publicado segue na 0.2.1; os links acima apontam para os
-aliases `android-latest` e `desktop-latest`, que são atualizados a cada release
-— a versão exata fica na página da release.
+`desktop-v0.x` (Linux, macOS e Windows). No momento o Linux está na 0.3.1 e o
+macOS e o Windows na 0.3.0; os links acima apontam para os aliases
+`android-latest` e `desktop-latest`, que são atualizados a cada release — a
+versão exata fica na página da release.
 
 > **Já funcionam sem aprovação:** [F-Droid](https://f-droid.org/packages/br.yoofree.app/)
 > (publicado), [OpenAPK](https://www.openapk.net/yoofree/br.yoofree.app/),
@@ -105,9 +105,11 @@ um toque na tela, **zoom por gesto** de dois dedos, **som** da câmera, **busca
 automática** da câmera na rede (portas 554, 10554 e 10555), **URL RTSP completa**
 (`rtsp://usuário:senha@host:porta/caminho`), **diagnóstico v2** que sobrevive ao
 app ser fechado e **dica de economia de bateria** após quedas repetidas. O
-desktop (macOS e Windows 0.3.0 com grade multi‑câmera e XMEye/iCSee; Linux
-0.2.1) tem PTZ, zoom (1x–5x), girar, gravar, senha RTSP (Digest) e keepalive de
-10s; lá o IP é digitado e o som ainda não está implementado.
+desktop (Linux 0.3.1; macOS e Windows 0.3.0) tem grade multi‑câmera,
+XMEye/iCSee (DVRIP), PTZ com fallback ONVIF→RTSP, zoom (1x–5x), girar, gravar
+H.264/H.265 a partir do IDR, código decidido pelo SDP/probe, senha
+Digest/Basic, keepalive de 10s, busca nas portas 554/10554/10555 e caminhos
+O‑KAM/VeePai/QC12; lá o IP é digitado e o som ainda não está implementado.
 
 ## Pré-requisitos
 
@@ -156,8 +158,12 @@ chmod +x YooFree-x86_64.AppImage
 - Integração com o menu: [AppImageLauncher](https://github.com/TheAssassin/AppImageLauncher)
 - Câmera que pede senha: campo **senha** na janela, ou `--password` /
   `YOOFREE_RTSP_PASSWORD`
-- O keepalive RTSP vai a cada 10s e a conexão reconecta sozinha (5 tentativas com
-  backoff) se cair
+- **0.3.1**: grade multi‑câmera, XMEye/iCSee, O‑KAM/VeePai/QC12 (portas
+  10554/10555), codec decidido pelo SDP/probe (H.264 ou H.265), gravação
+  H.264/H.265 a partir do primeiro IDR, PTZ ONVIF com fallback RTSP e senha
+  Digest/Basic
+- O keepalive RTSP vai a cada 10s e a conexão reconecta sozinha (com espera
+  crescente até 30s) se cair
 
 Alternativa via `install.sh` (detecta pacman/apt/dnf/zypper/apk/xbps/emerge,
 instala em `~/.local`, cria o comando `yoofree` + atalho no menu com ícone):
@@ -459,15 +465,15 @@ site nunca mudam.
 # depois:
 gh workflow run build.yml -f release_tag=v1.1.0
 
-# Desktop Linux: bump desktop/yoofree/__init__.py antes, tag desktop-v0.3.1
+# Desktop Linux: bump desktop/yoofree/__init__.py antes, tag desktop-v0.3.2
 # (hoje o workflow desktop-linux é manual-only, para focar Android/macOS/Windows)
-gh workflow run desktop-linux.yml -f release_tag=desktop-v0.3.1
+gh workflow run desktop-linux.yml -f release_tag=desktop-v0.3.2
 
 # Desktop macOS: publica arm64 (.dmg/.zip) e x86_64 na mesma tag
-gh workflow run desktop-macos.yml -f release_tag=desktop-v0.3.1
+gh workflow run desktop-macos.yml -f release_tag=desktop-v0.3.2
 
 # Desktop Windows: publica instalador (.exe) e portatil (.zip) x64 e arm64
-gh workflow run desktop-windows.yml -f release_tag=desktop-v0.3.1
+gh workflow run desktop-windows.yml -f release_tag=desktop-v0.3.2
 ```
 
 O F-Droid pega a versão nova sozinho: o metadata em `fdroiddata` usa

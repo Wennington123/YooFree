@@ -16,6 +16,8 @@ from dataclasses import dataclass
 XM_DISCOVERY_PORT = 34569
 DVRIP_PORT = 34567
 RTSP_PORT = 554
+# 554 = Yoosee/GW; 10554/10555 = O-KAM/VeePai/QC12
+RTSP_PORTS = (554, 10554, 10555)
 _HEADER = struct.Struct("<BBHIIHHI")
 _SEARCH, _REPLY = 1530, 1531
 
@@ -28,6 +30,7 @@ class Device:
     serial: str = ""
     dvrip: bool = False
     rtsp: bool = False
+    rtsp_port: int = RTSP_PORT
     server: str = ""
     dvrip_port: int = DVRIP_PORT
 
@@ -40,7 +43,7 @@ class Device:
 
     @property
     def port(self):
-        return self.dvrip_port if self.dvrip else RTSP_PORT
+        return self.dvrip_port if self.dvrip else self.rtsp_port
 
 
 def local_prefix():
@@ -115,10 +118,10 @@ def _is_open(ip, port, timeout):
         return False
 
 
-def _rtsp_server(ip, timeout=3.0):
+def _rtsp_server(ip, port=RTSP_PORT, timeout=3.0):
     """Cabecalho Server de um DESCRIBE sem credencial."""
     try:
-        with socket.create_connection((ip, RTSP_PORT), timeout) as s:
+        with socket.create_connection((ip, port), timeout) as s:
             s.settimeout(timeout)
             s.sendall(f"DESCRIBE rtsp://{ip}/ RTSP/1.0\r\nCSeq: 1\r\n\r\n".encode())
             reply = s.recv(2048).decode("latin-1")
@@ -134,16 +137,22 @@ def probe(ip, timeout=0.8, announcement=None):
     """Device se o IP parece uma camera, senao None."""
     port = announcement["port"] if announcement else DVRIP_PORT
     dvrip = _is_open(ip, port, timeout)
-    rtsp = _is_open(ip, RTSP_PORT, timeout)
+    rtsp_port = 0
+    for candidate in RTSP_PORTS:
+        if _is_open(ip, candidate, timeout):
+            rtsp_port = candidate
+            break
+    rtsp = bool(rtsp_port)
     if not (dvrip or rtsp or announcement):
         return None
-    device = Device(ip=ip, dvrip=dvrip or bool(announcement), rtsp=rtsp, dvrip_port=port)
+    device = Device(ip=ip, dvrip=dvrip or bool(announcement), rtsp=rtsp,
+                    rtsp_port=rtsp_port or RTSP_PORT, dvrip_port=port)
     if announcement:
         device.name = announcement["name"]
         device.mac = announcement["mac"]
         device.serial = announcement["serial"]
     if rtsp:
-        device.server = _rtsp_server(ip)
+        device.server = _rtsp_server(ip, rtsp_port)
     return device
 
 

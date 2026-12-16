@@ -1,8 +1,8 @@
 # YooFree — desktop (Linux, macOS e Windows)
 
-Cliente **aberto e sem anúncios** para câmeras **Yoosee / GW (Gwell)** no
-Linux, macOS e Windows 10/11. Fala direto com a câmera na rede local: **sem
-nuvem, sem conta, sem IA**.
+Cliente **aberto e sem anúncios** para câmeras **Yoosee / GW (Gwell)**,
+**O‑KAM / VeePai (QC12)** e **XMEye / iCSee** no Linux, macOS e Windows 10/11.
+Fala direto com a câmera na rede local: **sem nuvem, sem conta, sem IA**.
 
 Feito em **Python + PySide6**. O vídeo é decodificado por:
 
@@ -54,10 +54,28 @@ yoofree --host 192.168.1.2    # já conecta
 yoofree --host 192.168.1.2 --password segredo   # firmware que pede auth
 ```
 
-O campo **senha** (opcional) também está na janela; por linha de comando dá pra usar
-`--password` ou a variável `YOOFREE_RTSP_PASSWORD`. O keepalive RTSP vai a cada 10s
-e a conexão reconecta sozinha (com espera crescente até 30s) se cair, se a câmera
-estiver fora do ar ou se o vídeo parar por 10s.
+Versão atual do Linux: **0.3.1**. O campo **senha** (opcional) também está na
+janela; por linha de comando dá pra usar `--password` ou a variável
+`YOOFREE_RTSP_PASSWORD`. O keepalive RTSP vai a cada 10s e a conexão reconecta
+sozinha (com espera crescente até 30s) se cair, se a câmera estiver fora do ar
+ou se o vídeo parar por 10s.
+
+Nessa versão o cliente RTSP segue a paridade com o Android 1.1.0:
+
+- **H.264 e H.265**: o codec vem do SDP (`rtpmap` + `sprop-parameter-sets`) ou
+  dos primeiros pacotes RTP (`CodecProbe`), com reversão automática se o
+  palpite não produzir quadro — resolve a tela preta em câmeras que mandam
+  AVC no fluxo Yoosee;
+- **O‑KAM / VeePai / QC12**: portas 10554/10555 e caminhos `tcp/udp av0_0` e
+  `av0_1`; a busca na rede também testa essas portas;
+- **SETUP direto + DESCRIBE + varredura de caminhos**: firmwares que fecham a
+  conexão em `/onvif1/track1` ou só aceitam `/live/ch0`, `/videoMain` etc.;
+- **Digest e Basic**, respeitando a regra de ouro de uma única tentativa de
+  senha por conexão;
+- **gravação H.264 e H.265** começando no primeiro IDR e retomando no próximo
+  keyframe depois de reconectar;
+- **PTZ ONVIF** (SOAP em `http://IP:5000/onvif/ptz_service`) com fallback
+  automático para o `SET_PARAMETER` RTSP da Yoosee.
 
 **Câmeras XMEye / iCSee** (Xiongmai, porta 34567): escolha **XMEye / iCSee** no
 cadastro (câmera nova vem como Yoosee, porta 554; a busca na rede já preenche o
@@ -72,9 +90,10 @@ janela ou use `--profile rtsp`. O caminho padrão é
 `user=admin&password=&channel=1&stream=0.sdp` (`stream=1` = substream, usado
 automaticamente na grade; edite no cadastro da câmera ou com `--path`). Se o
 firmware quiser a senha no caminho, use `password={senha}`: o marcador é trocado
-pela senha só na hora de conectar. Vídeo H.264 ou H.265 conforme o SDP; gravar
-só em H.265 e sem PTZ nesse perfil. Senha errada para na primeira recusa, sem
-reconectar (nem ao reabrir o app), para não bloquear a conta da câmera.
+pela senha só na hora de conectar. Vídeo H.264 ou H.265 conforme o SDP
+(gravação também nos dois codecs) e sem PTZ nesse perfil. Senha errada para na
+primeira recusa, sem reconectar (nem ao reabrir o app), para não bloquear a
+conta da câmera.
 
 Desinstalar: `bash packaging/uninstall.sh`
 
@@ -138,7 +157,7 @@ com ícone próprio, e desinstala pelo Painel de Controle. Não exige admin.
 
 Os vídeos vão para `%USERPROFILE%\Videos\YooFree\`.
 
-Versão atual: **0.3.0**. O build é feito só no GitHub Actions
+Versão publicada do Windows: **0.3.0**. O build é feito só no GitHub Actions
 (`.github/workflows/desktop-windows.yml`): PyInstaller no runner nativo de cada
 arquitetura (`windows-latest` para x64 e `windows-11-arm` para ARM64) e Inno
 Setup para o instalador. O PyInstaller não faz cross-compile — não dá para
@@ -191,10 +210,10 @@ YOOFREE_PLAYER=gst python3 main.py    # GStreamer
 As câmeras Yoosee **não falam RTSP padrão**: o `DESCRIBE` responde `400` quando
 o cliente manda autenticação, então VLC/ffmpeg/GStreamer não conseguem ler o
 SDP. O YooFree faz o mínimo que a câmera aceita (`SETUP` + `PLAY`, e
-`SET_PARAMETER` para PTZ) e entrega o H.265 cru pro decodificador.
+`SET_PARAMETER` para PTZ) e entrega o H.264/H.265 cru pro decodificador.
 
-O muxer MP4 também é próprio (`yoofree/muxer.py`) — mesma lógica usada no Android,
-porque o `MediaMuxer` de lá quebra com HEVC.
+O muxer MP4 também é próprio (`yoofree/muxer.py`) — mesma lógica usada no Android
+(HEVC `hvc1` e H.264 `avc1`), porque o `MediaMuxer` de lá quebra com HEVC.
 
 ---
 
@@ -202,7 +221,8 @@ porque o `MediaMuxer` de lá quebra com HEVC.
 
 ```
 yoofree/
-  rtsp.py        cliente RTSP mínimo (SETUP/PLAY + PTZ; perfil rtsp com Digest)
+  rtsp.py        cliente RTSP mínimo (SETUP/PLAY + PTZ; SDP/codec, Digest/Basic)
+  onvif_ptz.py   PTZ ONVIF (ContinuousMove/Stop) com fallback RTSP
   dvrip.py       sessão DVRIP (XMEye/iCSee, porta 34567): login, keepalive
   dvrip_live.py  vídeo ao vivo pelo DVRIP
   dvrip_ptz.py   PTZ pelo DVRIP

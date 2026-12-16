@@ -103,7 +103,10 @@ class ScanDialog(QDialog):
         for d in devices:
             saved = d.ip in self._saved
             title = f"{d.ip}   {d.name}".rstrip() + ("   ✓ já adicionada" if saved else "")
-            details = [_TYPES[d.profile], f"porta {d.port}"]
+            kind = ("O-KAM / VeePai (provável)"
+                    if d.profile == "yoosee" and d.port in (10554, 10555)
+                    else _TYPES[d.profile])
+            details = [kind, f"porta {d.port}"]
             if d.mac:
                 details.append(d.mac)
             if d.serial:
@@ -119,7 +122,7 @@ class ScanDialog(QDialog):
         self._refresh_add()
         self.message.setText(
             f"{len(devices)} encontradas, {len(new)} novas" if devices
-            else "Nenhuma câmera encontrada. Confira se o Mac está na mesma rede."
+            else "Nenhuma câmera encontrada. Confira se o computador está na mesma rede."
         )
 
     def _refresh_add(self):
