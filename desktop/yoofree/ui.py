@@ -16,12 +16,14 @@ from PySide6.QtCore import (
     QPointF,
     QRectF,
     QSize,
+    QUrl,
     QTimer,
     Qt,
     Signal,
 )
 from PySide6.QtGui import (
     QColor,
+    QDesktopServices,
     QDrag,
     QFont,
     QIcon,
@@ -54,6 +56,7 @@ from PySide6.QtWidgets import (
 )
 
 from . import vault
+from . import __version__, update
 from .cameras import Camera, CameraStore, load_view, save_view
 from .hevc import HevcDepacketizer
 from .muxer import Mp4Muxer
@@ -109,6 +112,9 @@ QFrame#bar QPushButton#primary:hover { background: #8E80F5; }
 QFrame#bar QPushButton#danger { color: #FF8A8A; }
 QFrame#bar QPushButton#square { padding: 0; min-width: 32px; max-width: 32px; font-size: 16px; }
 QFrame#bar QCheckBox { spacing: 8px; }
+QPushButton#version { border: none; background: transparent; color: #9BB0C4;
+    text-align: left; padding: 4px 2px; font-size: 12px; }
+QPushButton#version[update="true"] { color: #7CC4FF; font-weight: 600; }
 QLabel#muted, QLabel#status { color: #9BB0C4; }
 QLabel#title { font-size: 15px; font-weight: 700; }
 QFrame#bar QLineEdit[alert="true"] { border: 2px solid #F5A524; }
@@ -902,6 +908,8 @@ class CameraDialog(QDialog):
 
 
 class MainWindow(QWidget):
+    _update_done = Signal(object, bool)  # (versao, url) ou None, pedido manual
+
     def __init__(self, host=None, password="", profile=PROFILE_YOOSEE, path=None,
                  port=554, store=None):
         super().__init__()
@@ -949,6 +957,18 @@ class MainWindow(QWidget):
         self.cam_list.customContextMenuRequested.connect(self._list_menu)
         side.addLayout(side_top)
         side.addWidget(self.cam_list, 1)
+        self.version_btn = QPushButton()
+        self.version_btn.setObjectName("version")
+        self.version_btn.setFlat(True)
+        self.version_btn.setCursor(Qt.PointingHandCursor)
+        self.version_btn.setContextMenuPolicy(Qt.CustomContextMenu)
+        self.version_btn.clicked.connect(self._version_clicked)
+        self.version_btn.customContextMenuRequested.connect(self._version_menu)
+        side.addWidget(self.version_btn)
+        self.check_updates = view.get("check_updates") is not False
+        self.update_info = self._stored_update(view)
+        self._update_done.connect(self._on_update_done)
+        self._update_msg = ""
         self.sidebar_open = view.get("sidebar_open") is not False
 
         self.btn_back = self._tool("back", "Voltar à grade (Esc)", lambda: self._expand(None))
@@ -1203,9 +1223,81 @@ class MainWindow(QWidget):
         is_open = self.sidebar_open
         self.sidebar.setFixedWidth(SIDEBAR_OPEN if is_open else SIDEBAR_CLOSED)
         self.side_title.setVisible(is_open)
+        self._refresh_version()
         self.btn_side.setText("«" if is_open else "»")
         self.btn_side.setToolTip(("Recolher" if is_open else "Expandir") + " lista (Ctrl+B)")
         self._refresh_sidebar()
+
+    def _stored_update(self, view):
+        saved = view.get("update_latest")
+        if isinstance(saved, dict) and update.is_newer(saved.get("version")) \
+                and update.safe_url(saved.get("url")):
+            return (saved["version"], saved["url"])
+        return None
+
+    def _refresh_version(self):
+        is_open = self.sidebar_open
+        new = self.update_info
+        if is_open:
+            text = f"Nova versão {new[0]} disponível" if new else (
+                self._update_msg or f"YooFree {__version__}")
+        else:
+            text = "↑" if new else ""
+        self.version_btn.setText(text)
+        self.version_btn.setVisible(bool(text))
+        self.version_btn.setProperty("update", bool(new))
+        self.version_btn.style().unpolish(self.version_btn)
+        self.version_btn.style().polish(self.version_btn)
+        self.version_btn.setToolTip(
+            f"Baixar a versão {new[0]} (você usa {__version__})" if new
+            else f"Versão instalada: {__version__}")
+
+    def _version_clicked(self):
+        if self.update_info:
+            QDesktopServices.openUrl(QUrl(self.update_info[1]))
+
+    def _version_menu(self, pos):
+        menu = QMenu(self)
+        auto = menu.addAction("Verificar atualizações automaticamente")
+        auto.setCheckable(True)
+        auto.setChecked(self.check_updates)
+        auto.triggered.connect(self._set_check_updates)
+        menu.addAction("Verificar agora", lambda: self.start_update_check(manual=True))
+        menu.exec(self.version_btn.mapToGlobal(pos))
+
+    def _set_check_updates(self, on):
+        self.check_updates = bool(on)
+        self._save_view()
+
+    def start_update_check(self, manual=False):
+        """Consulta em thread (nunca trava a interface). Automatico: ligado e 1x por dia."""
+        view = load_view(self.store.dir)
+        if not manual and not (self.check_updates
+                               and update.is_due(view.get("last_update_check"), time.time())):
+            return
+        threading.Thread(target=self._update_worker, args=(manual,), daemon=True).start()
+
+    def _update_worker(self, manual):
+        result = update.fetch_latest()
+        try:
+            self._update_done.emit(result, manual)
+        except RuntimeError:
+            pass  # janela ja fechada
+
+    def _on_update_done(self, result, manual):
+        if result is None:
+            self._update_msg = "Sem conexão para verificar" if manual else ""
+        else:
+            try:
+                data = load_view(self.store.dir)
+                data["last_update_check"] = time.time()
+                data["update_latest"] = {"version": result[0], "url": result[1]}
+                save_view(self.store.dir, data)
+            except OSError:
+                pass
+            self.update_info = result if update.is_newer(result[0]) else None
+            self._update_msg = "Você está na versão mais recente" if manual and not self.update_info else ""
+        self._refresh_version()
 
     def _groups(self):
         """Quadros por camera fisica (mesma conta DVRIP), na ordem da grade."""
@@ -1395,8 +1487,11 @@ class MainWindow(QWidget):
 
     def _save_view(self):
         try:
-            save_view(self.store.dir, {"layout": self.layout_n, "sidebar_open": self.sidebar_open,
-                                       "collapsed": sorted(self.collapsed)})
+            data = load_view(self.store.dir)  # preserva chaves de outros recursos
+            data.update({"layout": self.layout_n, "sidebar_open": self.sidebar_open,
+                         "collapsed": sorted(self.collapsed),
+                         "check_updates": self.check_updates})
+            save_view(self.store.dir, data)
         except OSError:
             pass  # preferencia de tela: perder nao quebra nada
 
@@ -2070,4 +2165,5 @@ def run(host=None, password="", profile=PROFILE_YOOSEE, path=None, port=None):
     app.setWindowIcon(window_icon())
     win = MainWindow(host, password, profile, path, port)
     win.show()
+    win.start_update_check()
     app.exec()
