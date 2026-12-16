@@ -13,7 +13,7 @@ sem telemetria**. Só você e a sua câmera.
 [![Ko-fi](https://img.shields.io/badge/Ko--fi-apoie%20o%20projeto-FF5E5B?logo=ko-fi&logoColor=white)](https://ko-fi.com/wenningtondaquino)
 [![Zapstore](https://img.shields.io/badge/Zapstore-instalar-00D09C?logo=data:image/svg%2Bxml;base64,PHN2ZyB3aWR0aD0iMTkiIGhlaWdodD0iMzIiIHZpZXdCb3g9IjAgMCAxOSAzMiIgZmlsbD0ibm9uZSIgeG1sbnM9Imh0dHA6Ly93d3cudzMub3JnLzIwMDAvc3ZnIj4KPHBhdGggZD0iTTE4LjgzNzkgMTMuOTcxMUw4Ljg0OTU2IDAuMzU2MDg2QzguMzA0NjQgLTAuMzg2Njg0IDcuMTA0MzggMC4xMjg0NzkgNy4zMDEwMyAxLjAyMDczTDkuMDQ2ODYgOC45NDIzMkM5LjE2MjY4IDkuNDY3ODMgOC43NDg4NyA5Ljk2MjY2IDguMTk2NDEgOS45NTkzTDAuODcxMDMyIDkuOTE0NzdDMC4xOTQ5MzQgOS45MTA2NiAtMC4yMjM5NzUgMTAuNjI5MyAwLjEyNjc0OCAxMS4xOTE2TDcuNjk3NDMgMjMuMzI5N0M3Ljk5OTU3IDIzLjgxNDEgNy43MzI2NCAyNC40NDQ3IDcuMTY3NDQgMjQuNTgxNkw1LjQwOTU4IDI1LjAwNzZDNC43MDE5OSAyNS4xNzkgNC41MTcyNyAyNi4wNzM0IDUuMTAxODYgMjYuNDk3NEwxMi40NTcyIDMxLjgzMjZDMTIuOTU1NCAzMi4xOTQgMTMuNjcxMSAzMS45NDExIDEzLjgxNDcgMzEuMzUyOUwxNS44NTA1IDIzLjAxNTJDMTYuMDEzNyAyMi4zNDY1IDE1LjMyODEgMjEuNzgwMSAxNC42NzYyIDIyLjA0NTJMMTMuMDY2MSAyMi43MDAxQzEyLjU2MTkgMjIuOTA1MiAxMS45OTEgMjIuNjA5MiAxMS44ODQ5IDIyLjA4NzdMMTAuNzUyMSAxNi41MjI0QzEwLjY0ODYgMTYuMDE0IDExLjAzOCAxNS41MzY1IDExLjU3MDQgMTUuNTE4OEwxOC4xNjM5IDE1LjI5OThDMTguODUyOSAxNS4yNzY5IDE5LjIzODMgMTQuNTE3IDE4LjgzNzkgMTMuOTcxMVoiIGZpbGw9IndoaXRlIi8+Cjwvc3ZnPgo%3D&logoColor=white)](https://zapstore.dev/apps/br.yoofree.app)
 [![F-Droid](https://img.shields.io/f-droid/v/br.yoofree.app?logo=fdroid&logoColor=75A143)](https://f-droid.org/packages/br.yoofree.app)
-[![OpenAPK](https://img.shields.io/badge/OpenAPK-em%20aprova%C3%A7%C3%A3o-lightgrey)](https://www.openapk.net)
+[![OpenAPK](https://img.shields.io/badge/OpenAPK-dispon%C3%ADvel-2ea44f)](https://www.openapk.net/yoofree/br.yoofree.app/)
 
 🌐 **Site oficial:** https://yoofree.qd.je/
 
@@ -61,7 +61,7 @@ sem telemetria**. Só você e a sua câmera.
 
 | Plataforma | Pacote | Onde pegar |
 |---|---|---|
-| **Android** 7+ | `YooFree-1.1.0.apk` (assinado) | [APK direto](../../releases/download/android-latest/YooFree.apk) · [F-Droid](https://f-droid.org/packages/br.yoofree.app/) · [Zapstore](https://zapstore.dev/apps/br.yoofree.app) · [Komi Store](https://github-store.org/app?repo=Wennington123/YooFree) · [RepoStore](https://repostore.in/) |
+| **Android** 7+ | `YooFree-1.1.0.apk` (assinado) | [APK direto](../../releases/download/android-latest/YooFree.apk) · [F-Droid](https://f-droid.org/packages/br.yoofree.app/) · [OpenAPK](https://www.openapk.net/yoofree/br.yoofree.app/) · [Zapstore](https://zapstore.dev/apps/br.yoofree.app) · [Komi Store](https://github-store.org/app?repo=Wennington123/YooFree) · [RepoStore](https://repostore.in/) |
 | **Linux** x86_64 | `YooFree-x86_64.AppImage` 0.2.1 (sem root, 116 MB) | [AppImage direto](../../releases/download/desktop-latest/YooFree-x86_64.AppImage) · [tar.gz + install.sh](../../releases/download/desktop-latest/yoofree-desktop.tar.gz) |
 | **macOS** Apple Silicon | `YooFree-arm64.dmg` 0.3.0 (M1/M2/M3/M4) | [DMG direto](../../releases/download/desktop-latest/YooFree-arm64.dmg) · [.zip](../../releases/download/desktop-latest/YooFree-arm64.zip) |
 | **macOS** Intel | `YooFree-x86_64.dmg` 0.3.0 | [DMG direto](../../releases/download/desktop-latest/YooFree-x86_64.dmg) · [.zip](../../releases/download/desktop-latest/YooFree-x86_64.zip) |
@@ -75,13 +75,13 @@ publicado segue na 0.2.1; os links acima apontam para os aliases
 versão exata fica na página da release.
 
 > **Já funcionam sem aprovação:** [F-Droid](https://f-droid.org/packages/br.yoofree.app/)
-> (publicado), [Obtainium](https://github.com/ImranR98/Obtainium)
+> (publicado), [OpenAPK](https://www.openapk.net/yoofree/br.yoofree.app/),
+> [Obtainium](https://github.com/ImranR98/Obtainium)
 > (toque [aqui](obtainium://app/%7B%22id%22%3A%22br.yoofree.app%22%2C%22url%22%3A%22https%3A%2F%2Fgithub.com%2FWennington123%2FYooFree%22%2C%22author%22%3A%22Wennington123%22%2C%22name%22%3A%22YooFree%22%7D)
 > no celular com o app instalado), **Komi Store** (o link acima abre o app
 > direto na página do YooFree) e **RepoStore** — ambos
 > indexam releases do GitHub; no RepoStore basta buscar `YooFree`.
-> **OpenAPK** e **IzzyOnDroid** seguem em revisão — os links entram aqui assim
-> que aprovarem.
+> **IzzyOnDroid** segue em revisão — o link entra aqui assim que aprovar.
 
 Todas as versões têm o mesmo núcleo (vídeo, PTZ, zoom, girar e gravação local):
 
