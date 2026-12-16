@@ -10,6 +10,7 @@ from dataclasses import replace
 from pathlib import Path
 
 from PySide6.QtCore import (
+    QEvent,
     QMimeData,
     QRect,
     QObject,
@@ -111,6 +112,7 @@ QFrame#bar QPushButton#primary { background: #7C6CF0; color: #FFFFFF; min-width:
 QFrame#bar QPushButton#primary:hover { background: #8E80F5; }
 QFrame#bar QPushButton#danger { color: #FF8A8A; }
 QFrame#bar QPushButton#square { padding: 0; min-width: 32px; max-width: 32px; font-size: 16px; }
+QFrame#bar QPushButton#wide { padding: 0 10px; min-width: 44px; font-size: 13px; }
 QFrame#bar QCheckBox { spacing: 8px; }
 QPushButton#version { border: none; background: transparent; color: #9BB0C4;
     text-align: left; padding: 4px 2px; font-size: 12px; }
@@ -168,7 +170,28 @@ BADGES = {
 }
 AUTH_KINDS = (NEED_PASSWORD, AUTH_FAILED)
 SIDEBAR_OPEN, SIDEBAR_CLOSED = 230, 56
-LAYOUTS = (1, 4, 9, 16)
+LAYOUTS = (0, 1, 4, 9, 16)  # 0 = automatico
+AUTO_MIN_WIDTH = 320        # menor largura de quadro aceita no automatico
+VIDEO_ASPECT = 16 / 9
+
+
+def auto_shape(count, width, height, min_width=AUTO_MIN_WIDTH, aspect=VIDEO_ASPECT):
+    """(colunas, linhas, por_pagina) que dao o maior quadro para count cameras
+    na area width x height. Se nem o melhor chega a min_width, divide em paginas."""
+    def best(k):
+        out = None
+        for cols in range(1, k + 1):
+            rows = math.ceil(k / cols)
+            fit = min(width / cols, height / rows * aspect)
+            key = (round(fit, 3), -(cols * rows - k), -abs(cols / rows - width / height))  # maior quadro, menos vagas, forma da area
+            if out is None or key > out[0]:
+                out = (key, cols, rows)
+        return out
+    count = max(count, 1)
+    for k in range(count, 0, -1):
+        key, cols, rows = best(k)
+        if key[0] >= min_width or k == 1:
+            return cols, rows, k
 CAMERA_MIME = "application/x-yoofree-camera"  # arrastar quadro: leva o id
 MAX_LENSES = 8  # ChannelNum absurdo nao vira centenas de quadros
 
@@ -926,7 +949,8 @@ class MainWindow(QWidget):
         self.links = {}
         self._old_links = []
         view = load_view(self.store.dir)
-        self.layout_n = view.get("layout") if view.get("layout") in LAYOUTS else 4
+        self.layout_n = view.get("layout") if view.get("layout") in LAYOUTS else 0
+        self._shape = None  # (por_pagina, colunas) do automatico, p/ reagir so se mudar
         self.collapsed = set(view.get("collapsed") or [])
         self._sidebar_shape, self._items = None, {}
         self.page = 0
@@ -974,10 +998,13 @@ class MainWindow(QWidget):
         self.btn_back = self._tool("back", "Voltar à grade (Esc)", lambda: self._expand(None))
         self.layout_buttons = {}
         for n in LAYOUTS:
-            b = QPushButton(str(n))
+            b = QPushButton(str(n) if n else "Auto")
             b.setObjectName("square")
             b.setCheckable(True)
-            b.setToolTip(f"Mostrar {n} por vez")
+            if not n:
+                b.setObjectName("wide")  # "Auto" nao cabe nos 32 px dos quadrados
+            b.setToolTip(f"Mostrar {n} por vez" if n else
+                         "Automático: ajusta linhas e colunas ao tamanho da janela")
             b.clicked.connect(lambda _=False, v=n: self._set_layout(v))
             self.layout_buttons[n] = b
         self.btn_full = self._tool("full", "Tela cheia (F)", self._toggle_fullscreen)
@@ -1108,6 +1135,11 @@ class MainWindow(QWidget):
         QShortcut(QKeySequence(Qt.Key_Escape), self, activated=self._escape)
         QShortcut(QKeySequence("F"), self, activated=self._toggle_fullscreen)
         # botoes seguem o estado das threads (que param sozinhas em erro fatal)
+        self._shape_timer = QTimer(self)
+        self._shape_timer.setSingleShot(True)
+        self._shape_timer.setInterval(250)
+        self._shape_timer.timeout.connect(self._auto_refresh)
+        self.grid_host.installEventFilter(self)
         self._watch = QTimer(self)
         self._watch.timeout.connect(self._refresh_tools)
         self._watch.start(500)
@@ -1380,7 +1412,7 @@ class MainWindow(QWidget):
         if self.expanded is not None:
             self._expand(tile)
         elif tile not in self._visible_tiles():
-            self.page = self.tiles.index(tile) // self.layout_n
+            self.page = self.tiles.index(tile) // self._per_page()
             self._relayout()
 
     def _list_double_clicked(self, item):
@@ -1479,11 +1511,33 @@ class MainWindow(QWidget):
     def _visible_tiles(self):
         if self.expanded:
             return [self.expanded]
-        start = self.page * self.layout_n
-        return self.tiles[start:start + self.layout_n]
+        per = self._per_page()
+        return self.tiles[self.page * per:(self.page + 1) * per]
+
+    def _auto_area(self):
+        size = self.grid_host.size()
+        if size.width() < 200 or size.height() < 120:  # ainda sem geometria
+            size = self.size() * 0.8
+        return size.width(), size.height()
+
+    def _auto_layout(self):
+        return auto_shape(len(self.tiles), *self._auto_area())
+
+    def _per_page(self):
+        return self._auto_layout()[2] if self.layout_n == 0 else self.layout_n
+
+    def eventFilter(self, obj, event):  # noqa: N802
+        if obj is self.grid_host and event.type() == QEvent.Resize and self.layout_n == 0:
+            self._shape_timer.start()  # janela, lista lateral ou fonte da area mudou
+        return super().eventFilter(obj, event)
+
+    def _auto_refresh(self):
+        cols, _, per = self._auto_layout()
+        if self.layout_n == 0 and self._shape != (per, cols):
+            self._relayout()
 
     def _page_count(self):
-        return max(1, math.ceil(len(self.tiles) / self.layout_n))
+        return max(1, math.ceil(len(self.tiles) / self._per_page()))
 
     def _save_view(self):
         try:
@@ -1500,7 +1554,7 @@ class MainWindow(QWidget):
         self._save_view()
         self.expanded = None
         index = self.tiles.index(self.selected) if self.selected in self.tiles else 0
-        self.page = index // n
+        self.page = index // self._per_page()
         self._relayout()
 
     def _turn_page(self, step):
@@ -1552,9 +1606,16 @@ class MainWindow(QWidget):
             slot.deleteLater()
         self.slots = []
         # vagas vazias da grade viram atalho para adicionar
-        total = self.layout_n if n and self.expanded is None else n
-        cols = max(1, math.ceil(math.sqrt(total)))
-        rows = math.ceil(total / cols)
+        if self.layout_n == 0:
+            cols, _, per = self._auto_layout()
+            self._shape = (per, cols)
+            total = n
+            cols = 1 if self.expanded is not None else cols
+            rows = math.ceil(max(n, 1) / cols)
+        else:
+            total = self.layout_n if n and self.expanded is None else n
+            cols = max(1, math.ceil(math.sqrt(total)))
+            rows = math.ceil(total / cols)
         for i, tile in enumerate(visible):
             self.grid.addWidget(tile, i // cols, i % cols)
         for i in range(n, total):
@@ -1597,7 +1658,7 @@ class MainWindow(QWidget):
 
         No tipo dvrip e o nome do stream: "Main" ou "Extra1"."""
         alone = self.expanded is tile or (
-            self.expanded is None and self.layout_n == 1 and tile in self._visible_tiles()
+            self.expanded is None and self._per_page() == 1 and tile in self._visible_tiles()
         )
         reduced = (not alone and len(self.tiles) > 1
                    and tile.cam.substream and not tile.sub_failed)
@@ -1928,7 +1989,7 @@ class MainWindow(QWidget):
         self._apply_dialog(tile, dlg)
         self._select(tile)
         self.expanded = None
-        self.page = self.tiles.index(tile) // self.layout_n
+        self.page = self.tiles.index(tile) // self._per_page()
         self._relayout()
         self._connect(tile)
 
