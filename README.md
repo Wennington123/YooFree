@@ -62,7 +62,7 @@ sem telemetria**. Só você e a sua câmera.
 
 | Plataforma | Pacote | Onde pegar |
 |---|---|---|
-| **Android** 7+ | `YooFree-1.0.19.apk` (assinado) | [APK direto](../../releases/download/android-latest/YooFree.apk) · [F-Droid](https://f-droid.org/packages/br.yoofree.app/) · [Zapstore](https://zapstore.dev/apps/br.yoofree.app) · [Komi Store](https://github-store.org/app?repo=Wennington123/YooFree) · [RepoStore](https://repostore.in/) |
+| **Android** 7+ | `YooFree-1.1.0.apk` (assinado) | [APK direto](../../releases/download/android-latest/YooFree.apk) · [F-Droid](https://f-droid.org/packages/br.yoofree.app/) · [Zapstore](https://zapstore.dev/apps/br.yoofree.app) · [Komi Store](https://github-store.org/app?repo=Wennington123/YooFree) · [RepoStore](https://repostore.in/) |
 | **Linux** x86_64 | `YooFree-x86_64.AppImage` 0.2.1 (sem root, 116 MB) | [AppImage direto](../../releases/download/desktop-latest/YooFree-x86_64.AppImage) · [tar.gz + install.sh](../../releases/download/desktop-latest/yoofree-desktop.tar.gz) |
 | **macOS** Apple Silicon | `YooFree-arm64.dmg` 0.2.1 (M1/M2/M3/M4) | [DMG direto](../../releases/download/desktop-latest/YooFree-arm64.dmg) · [.zip](../../releases/download/desktop-latest/YooFree-arm64.zip) |
 | **macOS** Intel | `YooFree-x86_64.dmg` 0.2.1 | [DMG direto](../../releases/download/desktop-latest/YooFree-x86_64.dmg) · [.zip](../../releases/download/desktop-latest/YooFree-x86_64.zip) |
@@ -399,7 +399,7 @@ site nunca mudam.
 ```bash
 # Android: bump app/build.gradle.kts (versionCode/versionName) + fastlane changelog,
 # depois:
-gh workflow run build.yml -f release_tag=v1.0.19
+gh workflow run build.yml -f release_tag=v1.1.0
 
 # Desktop Linux: bump desktop/yoofree/__init__.py antes, tag desktop-v0.2.2
 gh workflow run desktop-linux.yml -f release_tag=desktop-v0.2.2
