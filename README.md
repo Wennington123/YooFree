@@ -112,7 +112,7 @@ implementado.
 | **Linux** | x86_64, glibc 2.35 ou superior (Ubuntu 22.04+, Debian 12+, Fedora 36+, Arch, openSUSE e derivadas). O AppImage já traz Python, PySide6 e FFmpeg |
 | **macOS** | 12 (Monterey) ou superior, Apple Silicon ou Intel. O `.dmg` já traz Python, PySide6 e FFmpeg |
 | **Rede** | Celular/computador no **mesmo Wi‑Fi** da câmera |
-| **Câmera** | Yoosee / GW (Gwell) com RTSP em `IP:554`. Senha só se o firmware exigir (HTTP Digest, usuário `admin`) |
+| **Câmera** | Yoosee / GW (Gwell) em `IP:554`, O‑KAM/VeePai/QC12 em `IP:10554`/`10555` (`tcp/av0_0`, `av0_1`) ou qualquer câmera com URL RTSP (`rtsp://usuário:senha@host:porta/caminho`). Senha só se o firmware exigir (HTTP Digest/Basic, usuário `admin`) |
 
 ## Instalação
 
@@ -482,43 +482,18 @@ Ambiente de teste no desktop (sem celular físico), montado em 2026-11:
    paga de desenvolvedor para distribuir. Alternativa de curto prazo: exibir a
    câmera em apps de terceiros que aceitem RTSP, o que hoje não funciona por causa
    do `DESCRIBE 400` (veja a explicação do cliente RTSP próprio abaixo).
-3. 🔍 **Validar o campo de IP** — checar `host[:porta]` na entrada (regex) antes de
-   tentar conectar. Hoje um texto malformado cai direto no ciclo de reconexão com
-   erro genérico: no teste da 1.0.20 no emulador Docker, um campo com dois
-   endereços concatenados gerou 5 tentativas falhas em vez de um aviso imediato.
-4. 🎬 **Gravação começando no primeiro IDR** — segurar o início do MP4 até o próximo
-   keyframe e descartar os frames pré-IDR. Ao gravar no meio de um GOP, os
-   primeiros segundos saem com artifacts de concealment até o próximo IDR (um a
-   cada ~5s no firmware testado) — na gravação de 18s do teste da 1.0.20, o trecho
-   antes do primeiro IDR decodificou com referências faltando (55 frames perdidos
-   de 182).
-5. 📋 **Release 1.0.21 do app** — sair com o botão do relatório corrigido (commit
-   `e609df3`): URL até 4 KB mantém o preenchimento automático da issue; maior que
-   isso o relatório vai pela área de transferência com a página limpa aberta e um
-   toast avisando para colar (issue #42 — sessões longas quebravam o botão com
-   "URL mais extensa do que o permitido", e eram justamente os casos que mais
-   precisavam de diagnóstico).
-6. 🔀 **Codec sem veredito no probe** — quando o `CodecProbe` não fecha o veredito
-   em 48 pacotes, o app assume HEVC às cegas (`RtspClient.kt:1000`); se a câmera
-   manda H.264 nessa condição, a tela fica preta com áudio tocando. O aviso
-   `codec indeterminado; assumindo HEVC` já apareceu em log real da 1.0.20 (issue
-   #30), e a issue #43 (Yoosee fw 33.0.25, modo NVR/RTSP — áudio sem vídeo) tem
-   esse caminho como hipótese principal. Melhorar: usar o `rtpmap` do SDP quando
-   houver e reverter o palpite se o decoder não produzir quadro; antes disso,
-   obter o log real pelo botão corrigido da 1.0.21.
-7. 🕹️ **Instrumentação de PTZ/zoom por toque** — registrar por ação: controle
-   (`LEFT`/`RIGHT`/`UP`/`DOWN`/`ZOOM_IN`/`ZOOM_OUT`), evento de toque
-   (`ACTION_DOWN`/`UP`/`CANCEL`), duração, CSeq, timestamp de envio/resposta e
-   `STOP` explícito (issue #31). O envio em si funciona na 1.0.20 (o zoom segurado
-   manda `ZOOM_IN`/`ZOOM_OUT`/`ZOOM_STOP` pelo mesmo caminho do direcional), mas
-   sem esse log não dá pra separar falha de UI, comunicação ou execução física na
-   câmera.
-8. 🔋 **Sessão que sobrevive ao Doze** — os relatórios da 1.0.20 (#30, #32, #33)
-   mostram quedas em cascata típicas do Android cortando o Wi‑Fi em segundo plano
-   (`Software caused connection abort`, madrugada adentro). O watchdog reconecta
-   como projetado; vale atacar a causa pedindo isenção de economia de bateria
-   (`REQUEST_IGNORE_BATTERY_OPTIMIZATIONS`) quando o usuário mantém uma sessão ao
-   vivo/gravação de longa duração.
+3. 🔜 **Multi‑câmera e gravação em segundo plano** — engine de sessões no escopo
+   da Application, grade 1/2/4 câmeras e foreground service para gravar com a
+   tela desligada (1.2.0).
+4. ✅ **Feito na 1.1.0** — validação de IP/URL RTSP (incluindo
+   `rtsp://usuário:senha@host:porta/caminho`), gravação a partir do primeiro IDR,
+   codec pelo SDP/rtpmap + reversão de palpite, diagnóstico v2 (tela/Doze/Wi‑Fi,
+   primeiro access unit/quadro, exportar relatório), instrumentação de PTZ/zoom,
+   PTZ ONVIF com fallback RTSP, presets e scanner O‑KAM/VeePai/QC12
+   (554/10554/10555, `av0_0`/`av0_1`), dica de otimização de bateria, Configurações
+   em tela cheia e aviso de release opt-in via JobScheduler.
+5. 🔜 **Fora do Wi‑Fi e cartão SD** — acesso remoto via VPN/túnel, playback do
+   cartão SD por DVRIP/XMEye e eventos ONVIF.
 
 ## No futuro (implementações e sugestões)
 
@@ -576,9 +551,8 @@ Pelo Ko-fi dá pra apoiar com cartão ou PayPal, com valor livre:
 
 - O app é **somente leitura** sobre a câmera (vídeo + PTZ). Não altera firmware.
 - A câmera é acessada apenas na **rede local**.
-- A única requisição para fora é o botão *Configurações → Verificar atualização*:
-  ele consulta `api.github.com` **só quando você toca** e não envia nenhum dado
-  além do endereço IP da sua conexão (como qualquer acesso a site).
+- **Android:** o app só acessa `api.github.com` no botão *Configurações → Verificar atualização* ou, se você **ligar** o aviso de release (desligado por padrão), numa verificação diária via JobScheduler. Nenhum dado é enviado além do endereço IP da conexão; o aviso só abre o APK no navegador (mesma assinatura; o F-Droid pode demorar). O relatório de diagnóstico é local e só sai quando você toca em enviar/salvar.
+- **Desktop:** o aviso de atualização consulta `api.github.com` no máximo 1×/24 h (pode ser desligado no menu do rodapé) e só abre a página da release; não baixa nem instala nada.
 - Recomendado: bloqueie o acesso da câmera à internet no roteador — ela tenta
   falar com servidores na nuvem que não são necessários pra nada aqui.
 - Use apenas em câmeras **suas**.

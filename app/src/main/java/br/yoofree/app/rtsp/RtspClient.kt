@@ -683,6 +683,12 @@ class RtspClient(
     /** Parseia o SDP e guarda codec/PT/CSD para o pipeline e o relatorio. */
     private fun applySdp(sdp: String, base: String): SdpInfo {
         val info = SdpParser.parse(sdp, base, host, port)
+        sdpSps = null
+        sdpPps = null
+        sdpVps = null
+        sdpCodec = null
+        sdpVideoPts = emptySet()
+        sdpAudioPts = emptySet()
         sdpSps = info.sps
         sdpPps = info.pps
         sdpVps = info.vps

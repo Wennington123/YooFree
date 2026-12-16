@@ -101,7 +101,17 @@ class CameraSession(
     }
 
     fun ptz(command: String) {
-        if (useOnvif) onvif.send(command) else client.sendPtz(command)
+        if (useOnvif) {
+            onvif.send(command) {
+                // ONVIF sumiu no meio da sessao: volta para o RTSP e repete o
+                // comando (ex.: camera sem o servico na porta 5000).
+                useOnvif = false
+                YooLog.add("WARN", "PTZ", "ONVIF falhou em $command; usando RTSP")
+                if (ptzMode != "onvif") client.sendPtz(command)
+            }
+        } else {
+            client.sendPtz(command)
+        }
     }
 
     /** App em segundo plano segura as tentativas de reconexao (bateria). */

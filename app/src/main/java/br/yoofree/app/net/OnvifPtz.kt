@@ -38,33 +38,52 @@ class OnvifPtz(
     fun probe(onDone: (Boolean) -> Unit) {
         executor.execute {
             var ok = false
+            var reachable = false
             for (url in listOf(mediaUrl, ptzUrl)) {
-                val r = soap(url, GET_PROFILES_ACTION, GET_PROFILES_BODY)
-                if (r.code in 200..299) {
-                    Regex("<(?:\\w+:)?ProfileToken>([^<]+)</(?:\\w+:)?ProfileToken>")
-                        .find(r.body)?.groupValues?.get(1)?.trim()?.let { token = it }
-                    ok = true
-                    break
+                try {
+                    val r = soap(url, GET_PROFILES_ACTION, GET_PROFILES_BODY)
+                    reachable = true
+                    if (r.code in 200..299) {
+                        Regex("<(?:\\w+:)?ProfileToken>([^<]+)</(?:\\w+:)?ProfileToken>")
+                            .find(r.body)?.groupValues?.get(1)?.trim()?.let { token = it }
+                        ok = true
+                        break
+                    }
+                } catch (_: ConnectException) {
+                    // porta fechada: nem tenta a proxima URL
+                } catch (_: IOException) {
+                    // firmware fechou a conexao num metodo que nao suporta:
+                    // o servico PTZ pode existir mesmo assim (issue #31).
+                    reachable = true
+                } catch (_: Throwable) {
                 }
             }
+            // Se o servico respondeu (ate com fault) mas GetProfiles nao
+            // devolveu token, usa o token padrao IPCProfilesToken0: o firmware
+            // 40.01.27 aceita ContinuousMove e fecha nos outros metodos.
+            if (!ok && reachable) ok = true
             available = ok
             YooLog.add(
                 if (ok) "INFO" else "WARN", "ONVIF",
-                if (ok) "PTZ disponivel em $ptzUrl (token=$token)" else "PTZ ONVIF indisponivel; usando RTSP"
+                if (ok) "PTZ disponivel em $ptzUrl (token=$token)"
+                else "PTZ ONVIF indisponivel; usando RTSP"
             )
             onDone(ok)
         }
     }
 
-    fun send(command: String) {
-        executor.execute { sendSync(command) }
+    fun send(command: String, onFail: (() -> Unit) = {}) {
+        executor.execute {
+            if (!sendSync(command)) onFail()
+        }
     }
 
     fun shutdown() {
         executor.shutdownNow()
     }
 
-    private fun sendSync(command: String) {
+    /** true = aceito/executado (ou conexao encerrada apos envio, caso #31). */
+    private fun sendSync(command: String): Boolean {
         val body: String
         val action: String
         when (command) {
@@ -75,25 +94,30 @@ class OnvifPtz(
             "ZOOM_IN" -> { body = moveBody(0.0, 0.0, 0.5); action = MOVE_ACTION }
             "ZOOM_OUT" -> { body = moveBody(0.0, 0.0, -0.5); action = MOVE_ACTION }
             "STOP", "ZOOM_STOP" -> { body = stopBody(); action = STOP_ACTION }
-            else -> return
+            else -> return true
         }
         val started = System.currentTimeMillis()
-        try {
+        return try {
             val r = soap(ptzUrl, action, body)
             YooLog.add(
-                "INFO", "ONVIF",
+                if (r.code in 200..299) "INFO" else "WARN", "ONVIF",
                 "PTZ $command -> HTTP ${r.code} (${System.currentTimeMillis() - started}ms)"
             )
+            r.code in 200..299
         } catch (e: ConnectException) {
             YooLog.add("WARN", "ONVIF", "PTZ $command: ONVIF indisponivel (${e.message})")
+            false
         } catch (e: SocketTimeoutException) {
             // A camera as vezes executa o movimento e nao responde nada.
             YooLog.add("INFO", "ONVIF", "PTZ $command enviado (sem resposta em ${System.currentTimeMillis() - started}ms)")
+            true
         } catch (e: IOException) {
             // Firmware fecha a conexao em vez de devolver fault (issue #31).
             YooLog.add("INFO", "ONVIF", "PTZ $command: conexao encerrada apos envio (${e.message})")
+            true
         } catch (e: Throwable) {
             YooLog.add("WARN", "ONVIF", "PTZ $command falhou: ${e.message}")
+            false
         }
     }
 
