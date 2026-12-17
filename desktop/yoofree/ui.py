@@ -412,6 +412,8 @@ class VideoWidget(QWidget):
             pill(x, 8, text, dot="#F25F5C")
 
 
+CHECKING = "Verificando…"
+
 # o leve costuma ser 640x360 a menos de 1 Mb/s: borra ate em quadro menor que ele,
 # entao o principal entra a partir de 75% da largura do leve e so sai abaixo de 60%
 QUALITY_MODES = (
@@ -1331,11 +1333,15 @@ class MainWindow(QWidget):
         self.version_btn.style().polish(self.version_btn)
         self.version_btn.setToolTip(
             f"Baixar a versão {new[0]} (você usa {__version__})" if new
-            else f"Versão instalada: {__version__}")
+            else f"Versão instalada: {__version__}. Clique para verificar atualizações")
 
     def _version_clicked(self):
         if self.update_info:
             QDesktopServices.openUrl(QUrl(self.update_info[1]))
+        elif self._update_msg != CHECKING:
+            self._update_msg = CHECKING
+            self._refresh_version()
+            self.start_update_check(manual=True)
 
     def _version_menu(self, pos):
         menu = QMenu(self)

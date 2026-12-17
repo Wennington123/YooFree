@@ -135,8 +135,18 @@ class Window(unittest.TestCase):
         self.assertEqual(self.win.version_btn.text(), "↑")
         self.assertTrue(self.win.version_btn.isVisibleTo(self.win))
 
+    def test_clique_sem_versao_nova_verifica_uma_vez_e_avisa(self):
+        with mock.patch.object(ui.threading, "Thread") as thread:
+            self.win._version_clicked()
+            self.win._version_clicked()  # consulta em andamento: nao empilha
+            thread.assert_called_once()
+        self.assertIn("Verificando", self.win.version_btn.text())
+        self.win._on_update_done((__version__, URL), True)
+        self.assertIn("mais recente", self.win.version_btn.text())
+
     def test_clique_abre_a_pagina_so_quando_ha_versao(self):
-        with mock.patch.object(ui.QDesktopServices, "openUrl") as open_url:
+        with mock.patch.object(ui.QDesktopServices, "openUrl") as open_url, \
+                mock.patch.object(ui.threading, "Thread"):
             self.win._version_clicked()
             open_url.assert_not_called()
             self.win._on_update_done(("99.0.0", URL), False)
