@@ -2,6 +2,7 @@
 
 import datetime as dt
 import math
+import shutil
 import sys
 import threading
 import time
@@ -967,6 +968,8 @@ class CameraDialog(QDialog):
 
 class MainWindow(QWidget):
     _update_done = Signal(object, bool)  # (versao, url) ou None, pedido manual
+    _install_progress = Signal(int)
+    _install_done = Signal(str, str, str)  # app novo, pasta temporaria, erro ("" se ok)
 
     def __init__(self, host=None, password="", profile=PROFILE_YOOSEE, path=None,
                  port=554, store=None):
@@ -1028,6 +1031,10 @@ class MainWindow(QWidget):
         self.update_info = self._stored_update(view)
         self._update_done.connect(self._on_update_done)
         self._update_msg = ""
+        self._installing = False
+        self._install_bundle = None
+        self._install_progress.connect(self._on_install_progress)
+        self._install_done.connect(self._on_install_done)
         self.sidebar_open = view.get("sidebar_open") is not False
         saved = view.get("quality")
         self.quality = saved if saved in {m[0] for m in QUALITY_MODES} else "auto"
@@ -1322,7 +1329,8 @@ class MainWindow(QWidget):
         is_open = self.sidebar_open
         new = self.update_info
         if is_open:
-            text = f"Nova versão {new[0]} disponível" if new else (
+            text = self._update_msg if self._installing else \
+                f"Nova versão {new[0]} disponível" if new else (
                 self._update_msg or f"YooFree {__version__}")
         else:
             text = "↑" if new else ""
@@ -1332,16 +1340,91 @@ class MainWindow(QWidget):
         self.version_btn.style().unpolish(self.version_btn)
         self.version_btn.style().polish(self.version_btn)
         self.version_btn.setToolTip(
-            f"Baixar a versão {new[0]} (você usa {__version__})" if new
+            f"Atualizar para a versão {new[0]} (você usa {__version__})" if new
             else f"Versão instalada: {__version__}. Clique para verificar atualizações")
 
     def _version_clicked(self):
         if self.update_info:
-            QDesktopServices.openUrl(QUrl(self.update_info[1]))
+            bundle = update.app_bundle()
+            if self._installing:
+                return
+            if bundle is None:
+                QDesktopServices.openUrl(QUrl(self.update_info[1]))
+            else:
+                self._ask_install(bundle)
         elif self._update_msg != CHECKING:
             self._update_msg = CHECKING
             self._refresh_version()
             self.start_update_check(manual=True)
+
+    def _ask_install(self, bundle):
+        version = self.update_info[0]
+        ok = QMessageBox.question(
+            self, "Atualizar o YooFree",
+            f"Baixar e instalar a versão {version}? O arquivo tem uns 60 MB e o app só "
+            "reinicia depois que você confirmar de novo.")
+        if ok != QMessageBox.Yes:
+            return
+        self._installing = True
+        self._install_bundle = bundle
+        self._update_msg = "Baixando 0%"
+        self._refresh_version()
+        threading.Thread(target=self._install_worker, args=(bundle, version),
+                         daemon=True).start()
+
+    def _install_worker(self, bundle, version):
+        staging = bundle.parent / f".YooFree-update-{uuid.uuid4().hex[:8]}"
+        new_app, error = "", ""
+        try:
+            asset = update.fetch_asset(version)
+            if asset is None:
+                raise update.UpdateError("o lançamento não traz o arquivo com SHA-256 para este Mac")
+            url, sha256, size = asset
+            shutil.rmtree(staging, ignore_errors=True)
+            staging.mkdir()
+            zip_path = staging / "update.zip"
+            update.download(url, zip_path, sha256, size, self._install_progress.emit)
+            new_app = str(update.extract_and_verify(zip_path, staging / "novo", bundle, version))
+        except (update.UpdateError, OSError) as exc:
+            error = str(exc) or exc.__class__.__name__
+        if error:
+            shutil.rmtree(staging, ignore_errors=True)
+        try:
+            self._install_done.emit(new_app, str(staging), error)
+        except RuntimeError:
+            pass  # janela ja fechada
+
+    def _on_install_progress(self, pct):
+        self._update_msg = f"Baixando {pct}%"
+        self._refresh_version()
+
+    def _on_install_done(self, new_app, staging, error):
+        self._installing = False
+        self._update_msg = ""
+        self._refresh_version()
+        if error:
+            ok = QMessageBox.question(
+                self, "Não consegui atualizar",
+                f"{error}. Abrir a página de download para atualizar à mão?")
+            if ok == QMessageBox.Yes and self.update_info:
+                QDesktopServices.openUrl(QUrl(self.update_info[1]))
+            return
+        ok = QMessageBox.question(
+            self, "Atualização pronta",
+            f"A versão {self.update_info[0] if self.update_info else ''} está pronta. "
+            "Reiniciar o YooFree agora? As câmeras desconectam por um instante.")
+        if ok == QMessageBox.Yes:
+            try:
+                update.launch_swap(self._install_bundle, Path(new_app), Path(staging),
+                                   self.store.dir / "update.log")
+            except OSError as exc:
+                shutil.rmtree(staging, ignore_errors=True)
+                QMessageBox.warning(self, "Não consegui atualizar", str(exc))
+                return
+            self.close()
+            QApplication.quit()
+        else:
+            shutil.rmtree(staging, ignore_errors=True)
 
     def _version_menu(self, pos):
         menu = QMenu(self)

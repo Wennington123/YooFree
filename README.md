@@ -580,7 +580,7 @@ Pelo Ko-fi dá pra apoiar com cartão ou PayPal, com valor livre:
 - O app é **somente leitura** sobre a câmera (vídeo + PTZ). Não altera firmware.
 - A câmera é acessada apenas na **rede local**.
 - **Android:** o app só acessa `api.github.com` no botão *Configurações → Verificar atualização* ou, se você **ligar** o aviso de release (desligado por padrão), numa verificação diária via JobScheduler. Nenhum dado é enviado além do endereço IP da conexão; o aviso só abre o APK no navegador (mesma assinatura; o F-Droid pode demorar). O relatório de diagnóstico é local e só sai quando você toca em enviar/salvar.
-- **Desktop:** o aviso de atualização consulta `api.github.com` no máximo 1×/24 h (pode ser desligado no menu do rodapé) e só abre a página da release; não baixa nem instala nada.
+- **Desktop:** o aviso de atualização consulta `api.github.com` no máximo 1×/24 h (pode ser desligado no menu do rodapé) e avisa quando há versão nova. No **macOS** (app instalado, pasta gravável), clicar no aviso e confirmar baixa o `.zip` da release, confere tamanho e SHA-256 (o `digest` que o GitHub publica para o arquivo) e a assinatura do app, e troca o `.app` quando você confirmar o reinício. O hash vem do mesmo GitHub que serve o arquivo: pega corrupção no caminho, não uma release comprometida. Nas demais plataformas o clique só abre a página da release.
 - Recomendado: bloqueie o acesso da câmera à internet no roteador — ela tenta
   falar com servidores na nuvem que não são necessários pra nada aqui.
 - Use apenas em câmeras **suas**.
