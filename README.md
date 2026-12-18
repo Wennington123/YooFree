@@ -64,16 +64,16 @@ sem telemetria**. Só você e a sua câmera.
 | Plataforma | Pacote | Onde pegar |
 |---|---|---|
 | **Android** 7+ | `YooFree-1.1.0.apk` (assinado) | [APK direto](../../releases/download/android-latest/YooFree.apk) · [F-Droid](https://f-droid.org/packages/br.yoofree.app/) · [OpenAPK](https://www.openapk.net/yoofree/br.yoofree.app/) · [Zapstore](https://zapstore.dev/apps/br.yoofree.app) · [Komi Store](https://github-store.org/app?repo=Wennington123/YooFree) · [RepoStore](https://repostore.in/) |
-| **Linux** x86_64 | `YooFree-x86_64.AppImage` 0.3.1 (sem root) | [AppImage direto](../../releases/download/desktop-latest/YooFree-x86_64.AppImage) · [tar.gz + install.sh](../../releases/download/desktop-latest/yoofree-desktop.tar.gz) |
-| **macOS** Apple Silicon | `YooFree-arm64.dmg` 0.3.1 (M1/M2/M3/M4) | [DMG direto](../../releases/download/desktop-latest/YooFree-arm64.dmg) · [.zip](../../releases/download/desktop-latest/YooFree-arm64.zip) |
-| **macOS** Intel | `YooFree-x86_64.dmg` 0.3.1 | [DMG direto](../../releases/download/desktop-latest/YooFree-x86_64.dmg) · [.zip](../../releases/download/desktop-latest/YooFree-x86_64.zip) |
-| **Windows** x64 | `YooFree-Setup-x64.exe` 0.3.1 (Intel/AMD) | [Instalador](../../releases/download/desktop-latest/YooFree-Setup-x64.exe) · [portátil .zip](../../releases/download/desktop-latest/YooFree-windows-x64.zip) |
-| **Windows** ARM64 | `YooFree-Setup-arm64.exe` 0.3.1 (Snapdragon, Galaxy Book Go, Surface ARM) | [Instalador](../../releases/download/desktop-latest/YooFree-Setup-arm64.exe) · [portátil .zip](../../releases/download/desktop-latest/YooFree-windows-arm64.zip) |
+| **Linux** x86_64 | `YooFree-x86_64.AppImage` 0.3.2 (sem root) | [AppImage direto](../../releases/download/desktop-latest/YooFree-x86_64.AppImage) · [tar.gz + install.sh](../../releases/download/desktop-latest/yoofree-desktop.tar.gz) |
+| **macOS** Apple Silicon | `YooFree-arm64.dmg` 0.3.2 (M1/M2/M3/M4) | [DMG direto](../../releases/download/desktop-latest/YooFree-arm64.dmg) · [.zip](../../releases/download/desktop-latest/YooFree-arm64.zip) |
+| **macOS** Intel | `YooFree-x86_64.dmg` 0.3.2 | [DMG direto](../../releases/download/desktop-latest/YooFree-x86_64.dmg) · [.zip](../../releases/download/desktop-latest/YooFree-x86_64.zip) |
+| **Windows** x64 | `YooFree-Setup-x64.exe` 0.3.2 (Intel/AMD) | [Instalador](../../releases/download/desktop-latest/YooFree-Setup-x64.exe) · [portátil .zip](../../releases/download/desktop-latest/YooFree-windows-x64.zip) |
+| **Windows** ARM64 | `YooFree-Setup-arm64.exe` 0.3.2 (Snapdragon, Galaxy Book Go, Surface ARM) | [Instalador](../../releases/download/desktop-latest/YooFree-Setup-arm64.exe) · [portátil .zip](../../releases/download/desktop-latest/YooFree-windows-arm64.zip) |
 | **iOS** | 🚧 em desenvolvimento | [acompanhe](#todo) |
 
 As versões são publicadas separadas por plataforma: tags `v1.x` (Android) e
 `desktop-v0.x` (Linux, macOS e Windows). No momento Linux, macOS e Windows
-estão na 0.3.1; os links acima apontam para os aliases
+estão na 0.3.2; os links acima apontam para os aliases
 `android-latest` e `desktop-latest`, que são atualizados a cada release — a
 versão exata fica na página da release.
 
@@ -105,7 +105,7 @@ um toque na tela, **zoom por gesto** de dois dedos, **som** da câmera, **busca
 automática** da câmera na rede (portas 554, 10554 e 10555), **URL RTSP completa**
 (`rtsp://usuário:senha@host:porta/caminho`), **diagnóstico v2** que sobrevive ao
 app ser fechado e **dica de economia de bateria** após quedas repetidas. O
-desktop (Linux, macOS e Windows 0.3.1) tem grade multi‑câmera,
+desktop (Linux, macOS e Windows 0.3.2) tem grade multi‑câmera,
 XMEye/iCSee (DVRIP), PTZ com fallback ONVIF→RTSP, zoom (1x–5x), girar, gravar
 H.264/H.265 a partir do IDR, código decidido pelo SDP/probe, senha
 Digest/Basic, keepalive de 10s, busca nas portas 554/10554/10555 e caminhos
@@ -158,10 +158,11 @@ chmod +x YooFree-x86_64.AppImage
 - Integração com o menu: [AppImageLauncher](https://github.com/TheAssassin/AppImageLauncher)
 - Câmera que pede senha: campo **senha** na janela, ou `--password` /
   `YOOFREE_RTSP_PASSWORD`
-- **0.3.1**: grade multi‑câmera, XMEye/iCSee, O‑KAM/VeePai/QC12 (portas
+- **0.3.2**: grade multi‑câmera, XMEye/iCSee, O‑KAM/VeePai/QC12 (portas
   10554/10555), codec decidido pelo SDP/probe (H.264 ou H.265), gravação
-  H.264/H.265 a partir do primeiro IDR, PTZ ONVIF com fallback RTSP e senha
-  Digest/Basic
+  H.264/H.265 a partir do primeiro IDR, PTZ ONVIF com fallback RTSP, senha
+  Digest/Basic e CSD in-band reanexado no keyframe (corrige a tela preta no
+  Linux com o RTSP conectado)
 - O keepalive RTSP vai a cada 10s e a conexão reconecta sozinha (com espera
   crescente até 30s) se cair
 
@@ -540,7 +541,7 @@ Ambiente de teste no desktop (sem celular físico), montado em 2026-11:
 
 ## TODO
 
-1. ✅ **Windows 0.3.1** — instalador (`.exe`/Inno Setup) + portátil (`.zip`), x64
+1. ✅ **Windows 0.3.2** — instalador (`.exe`/Inno Setup) + portátil (`.zip`), x64
    e ARM64 (Snapdragon, Galaxy Book Go, Surface ARM), publicados no GitHub
    Actions (`desktop-windows.yml`) com smoke test de Qt + FFmpeg.
 2. 🍎 **Versão iOS** — app nativo (Swift + AVFoundation). O que falta é portar o
