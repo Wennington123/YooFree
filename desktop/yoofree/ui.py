@@ -589,15 +589,22 @@ class CameraSession(QObject):
         if gen != self._gen or client is None or worker is None:
             return
         self.bytes_in += sum(len(n) for n in nals)
+        codec = client.codec
+        keyframe = client.is_keyframe(nals)
         with self._rec_lock:
-            self._capture_csd(nals, client.codec)
+            self._capture_csd(nals, codec)
+            # A camera manda VPS/SPS/PPS em AUs proprios antes do IDR (sem
+            # NAL de keyframe). O DecodeWorker descarta esses AUs enquanto
+            # espera o primeiro IDR, entao o decoder ficaria sem CSD e a tela
+            # preta mesmo conectada. Reanexa o CSD capturado no keyframe,
+            # como o VideoDecoder.feed do Android faz via configure().
+            coded = self._attach_csd(nals, codec) if keyframe else nals
             if self.muxer is not None:
                 try:
                     self.muxer.add_access_unit(nals, pts)
                 except OSError as e:
                     self.muxer = None
                     self.message.emit(f"Gravação interrompida: {e.strerror or e}")
-        keyframe = client.is_keyframe(nals)
         if self.hidden:
             self._need_key = True
             return
@@ -605,7 +612,7 @@ class CameraSession(QObject):
             if not keyframe:
                 return
             self._need_key = False
-        worker.put(HevcDepacketizer.annexb(nals), pts, keyframe)
+        worker.put(HevcDepacketizer.annexb(coded), pts, keyframe)
 
     def _on_decoded(self, img):
         # thread do decoder: guarda so o ultimo; um aviso pendente por vez
@@ -630,29 +637,40 @@ class CameraSession(QObject):
 
     def _capture_csd(self, nals, codec):
         if codec == "h264":
-            if self.sps and self.pps:
-                return
             for n in nals:
                 if not n:
                     continue
                 t = n[0] & 0x1F
-                if t == 7 and not self.sps:
+                if t == 7:
                     self.sps = n
-                elif t == 8 and not self.pps:
+                elif t == 8:
                     self.pps = n
             return
-        if codec != "hevc" or (self.vps and self.sps and self.pps):
+        if codec != "hevc":
             return
         for n in nals:
             if len(n) < 2:
                 continue
             t = HevcDepacketizer.nal_type(n)
-            if t == 32 and not self.vps:
+            if t == 32:
                 self.vps = n
-            elif t == 33 and not self.sps:
+            elif t == 33:
                 self.sps = n
-            elif t == 34 and not self.pps:
+            elif t == 34:
                 self.pps = n
+
+    def _attach_csd(self, nals, codec):
+        """Prepend no keyframe os parametros que vieram em AUs anteriores."""
+        if codec == "h264":
+            present = {n[0] & 0x1F for n in nals if n}
+            wanted = ((7, self.sps), (8, self.pps))
+        elif codec == "hevc":
+            present = {HevcDepacketizer.nal_type(n) for n in nals if len(n) >= 2}
+            wanted = ((32, self.vps), (33, self.sps), (34, self.pps))
+        else:
+            return nals
+        missing = [nal for t, nal in wanted if nal and t not in present]
+        return missing + list(nals) if missing else nals
 
     def stop_recording(self):
         with self._rec_lock:
