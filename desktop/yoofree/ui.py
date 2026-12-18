@@ -498,7 +498,7 @@ class CameraSession(QObject):
                 **callbacks,
             )
             if profile == PROFILE_YOOSEE:
-                self.onvif = OnvifPtz(host, user=user, password=password)
+                self.onvif = OnvifPtz(host, username=user, password=password)
                 self.onvif.probe()
         self.client.start()
 
