@@ -23,6 +23,9 @@ class CameraViewModel(app: Application) : AndroidViewModel(app) {
 
     private val res = app.resources
 
+    /** Persistencia do endereco: sobrevive ao processo ser morto (TV boxes). */
+    private val prefs = app.getSharedPreferences("yoofree", Context.MODE_PRIVATE)
+
     var host by mutableStateOf("")
     var password by mutableStateOf("")
     var status by mutableStateOf(res.getString(R.string.status_stopped))
@@ -37,6 +40,27 @@ class CameraViewModel(app: Application) : AndroidViewModel(app) {
     var scanning by mutableStateOf(false)
     var foundHosts by mutableStateOf(listOf<String>())
     var audioOn by mutableStateOf(true)
+
+    init {
+        // Restauracao do ultimo endereco salvo: em TV box o app morre no
+        // reboot e precisa voltar conectado sem ninguem digitar nada.
+        host = prefs.getString("host", "") ?: ""
+        password = prefs.getString("password", "") ?: ""
+        if (host.isNotBlank()) {
+            YooLog.add("INFO", "SES", "endereco restaurado dos prefs: $host")
+        }
+    }
+
+    /**
+     * Auto-conexao: conecta se ha endereco salvo e nenhuma sessao viva.
+     * Chamado quando a superfice de video fica pronta (setSurface).
+     */
+    fun tryAutoConnect() {
+        if (connected) return
+        if (host.isBlank() || NetAddress.parse(host) == null) return
+        YooLog.add("INFO", "SES", "auto-conexao com endereco salvo $host")
+        toggleConnection()
+    }
 
     /** Câmera de cabeça pra baixo: inverte os comandos PTZ. */
     var ptzInvert by mutableStateOf(false)
@@ -76,6 +100,9 @@ class CameraViewModel(app: Application) : AndroidViewModel(app) {
                 status = res.getString(R.string.status_invalid_address)
                 return
             }
+            // Salva o endereco: no proximo boot o app reconecta sozinho.
+            prefs.edit().putString("host", host).putString("password", password).apply()
+            YooLog.add("INFO", "SES", "endereco salvo nos prefs: $host")
             val pass = addr.password ?: password.trim()
             val path = addr.path ?: if (addr.port == 10554 || addr.port == 10555) "tcp/av0_0" else "onvif1"
             YooLog.add(
