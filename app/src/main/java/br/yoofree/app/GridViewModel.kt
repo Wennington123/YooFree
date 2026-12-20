@@ -54,6 +54,13 @@ class GridViewModel(app: Application) : AndroidViewModel(app) {
     /** Surfaces atuais por celula (sobrevivem a reconstrucao das celulas). */
     private val surfaces = arrayOfNulls<Surface>(4)
 
+    /**
+     * Geracao da lista: cada disconnectAll/saveCamara invalida os agendamentos
+     * de conexao pendentes (sem isso um connect atrasado religaria uma camera
+     * que ninguem esta mais vendo).
+     */
+    private var gen = 0
+
     @Volatile private var foreground = true
 
     val anyConnected: Boolean get() = cells.any { it.connected }
@@ -88,13 +95,20 @@ class GridViewModel(app: Application) : AndroidViewModel(app) {
      * Surface nova para a celula (TextureView dela ou da tela cheia).
      * Surface != null tambem dispara a auto-conexao da celula — e isso que
      * religa tudo no boot, na ordem em que as superficies aparecem.
+     *
+     * A conexao e ESCALONADA (2s por celula): criar 4 MediaCodec no mesmo
+     * instante estoura a RAM real do box de 1 GB e o lowmemorykiller mata o
+     * app em primeiro plano. Escalonado, o pico vira patamar.
      */
     fun setCellSurface(index: Int, surface: Surface?) {
         if (index !in 0..3) return
         if (surface == surfaces[index]) return
         surfaces[index] = surface
         cells.getOrNull(index)?.session?.setSurface(surface)
-        if (surface != null) tryConnectCell(index)
+        if (surface != null) {
+            val g = gen
+            main.postDelayed({ if (g == gen) tryConnectCell(index) }, CONNECT_STAGGER_MS * index)
+        }
     }
 
     /** Conecta a celula com a camera cadastrada nela (auto + manual). */
@@ -137,6 +151,7 @@ class GridViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun disconnectAll() {
+        gen++
         cells.forEach { cell ->
             cell.session?.disconnect()
             cell.session = null
@@ -171,12 +186,23 @@ class GridViewModel(app: Application) : AndroidViewModel(app) {
         rebuildCells()
         focused = -1
         // As surfaces existentes continuam validas (TextureViews nao mudaram):
-        // religa na hora, sem esperar um novo onSurfaceTextureAvailable.
-        surfaces.forEachIndexed { i, s -> if (s != null) tryConnectCell(i) }
+        // religa escalonado, sem esperar um novo onSurfaceTextureAvailable.
+        surfaces.forEachIndexed { i, s ->
+            if (s != null) {
+                val g = gen
+                main.postDelayed({ if (g == gen) tryConnectCell(i) }, CONNECT_STAGGER_MS * i)
+            }
+        }
         YooLog.add("INFO", "GRID", "lista salva: ${cleaned.size} camera(s)")
     }
 
     override fun onCleared() {
+        gen++
         cells.forEach { it.session?.disconnect(); it.session = null }
+    }
+
+    private companion object {
+        /** Intervalo entre conexoes das celulas (pico de RAM do MediaCodec). */
+        const val CONNECT_STAGGER_MS = 2_000L
     }
 }
