@@ -58,6 +58,7 @@ import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.BrightnessAuto
 import androidx.compose.material.icons.rounded.DarkMode
 import androidx.compose.material.icons.rounded.FiberManualRecord
+import androidx.compose.material.icons.rounded.GridView
 import androidx.compose.material.icons.rounded.KeyboardArrowDown
 import androidx.compose.material.icons.rounded.KeyboardArrowLeft
 import androidx.compose.material.icons.rounded.KeyboardArrowRight
@@ -130,6 +131,7 @@ import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
 import androidx.lifecycle.viewmodel.compose.viewModel
 import br.yoofree.app.CameraViewModel
+import br.yoofree.app.GridViewModel
 import br.yoofree.app.R
 import br.yoofree.app.net.NetAddress
 import br.yoofree.app.net.UpdateScheduler
@@ -140,6 +142,7 @@ import kotlinx.coroutines.withTimeoutOrNull
 @Composable
 fun YooFreeApp(onThemeMode: (ThemeMode) -> Unit = {}) {
     val vm: CameraViewModel = viewModel()
+    val gridVm: GridViewModel = viewModel()
     val context = LocalContext.current
     val prefs = remember {
         context.applicationContext.getSharedPreferences("yoofree", Context.MODE_PRIVATE)
@@ -149,6 +152,11 @@ fun YooFreeApp(onThemeMode: (ThemeMode) -> Unit = {}) {
     vm.ptzInvert = prefs.getBoolean("ptzInvert", false)
     vm.ptzMode = prefs.getString("ptzMode", "auto") ?: "auto"
     var showSettings by remember { mutableStateOf(false) }
+    // Modo de exibicao: "single" (1 camera) ou "grid" (2x2 de monitoramento).
+    // Persistido: no boot volta para o modo escolhido (grade = padrao do monitor).
+    var viewMode by remember {
+        mutableStateOf(prefs.getString("viewMode", "single") ?: "single")
+    }
 
     // Aviso de release opt-in: se ligado, reagenda a checagem diaria ao abrir.
     LaunchedEffect(Unit) {
@@ -159,9 +167,9 @@ fun YooFreeApp(onThemeMode: (ThemeMode) -> Unit = {}) {
     // no timeout do sistema e o video congela/pauza (nada mais mantinha vivo: nem
     // WakeLock, nem keepScreenOn). Flag nativo da janela — independe da versao do
     // Compose BOM; volta a seguir o timeout normal quando desconecta.
-    LaunchedEffect(vm.connected) {
+    LaunchedEffect(vm.connected || gridVm.anyConnected) {
         val window = (context as? Activity)?.window ?: return@LaunchedEffect
-        if (vm.connected) window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        if (vm.connected || gridVm.anyConnected) window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         else window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
     }
 
@@ -180,8 +188,29 @@ fun YooFreeApp(onThemeMode: (ThemeMode) -> Unit = {}) {
         onDispose { controller?.show(WindowInsetsCompat.Type.systemBars()) }
     }
 
-    if (landscape) {
-        LandscapeScreen(vm, prefs, onOpenSettings = { showSettings = true })
+    if (landscape && viewMode == "grid") {
+        GridScreen(
+            vm = gridVm,
+            cameraVm = vm,
+            onOpenSettings = { showSettings = true },
+            onExitToSingle = {
+                viewMode = "single"
+                prefs.edit().putString("viewMode", "single").apply()
+                gridVm.disconnectAll()
+            },
+        )
+    } else if (landscape) {
+        LandscapeScreen(
+            vm, prefs,
+            onOpenSettings = { showSettings = true },
+            onEnterGrid = {
+                // A grade assume: solta a camera da tela unica (4 sessoes de
+                // grade + a tela unica = 5 decoders no box de 1 GB, nao).
+                if (vm.connected) vm.toggleConnection()
+                viewMode = "grid"
+                prefs.edit().putString("viewMode", "grid").apply()
+            },
+        )
     } else {
         PortraitScreen(vm, prefs, onOpenSettings = { showSettings = true })
     }
@@ -272,6 +301,7 @@ private fun LandscapeScreen(
     vm: CameraViewModel,
     prefs: android.content.SharedPreferences,
     onOpenSettings: () -> Unit,
+    onEnterGrid: () -> Unit = {},
 ) {
     var hudVisible by remember { mutableStateOf(true) }
     // Incrementa a cada toque no HUD; reinicia o auto-hide.
@@ -321,6 +351,11 @@ private fun LandscapeScreen(
                 ) {
                     StatusPill(vm, maxWidth = 320.dp)
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        GlassIconButton(
+                            icon = Icons.Rounded.GridView,
+                            description = stringResource(R.string.grid_view),
+                            onClick = { bump(); onEnterGrid() },
+                        )
                         GlassIconButton(
                             icon = Icons.Rounded.ScreenRotation,
                             description = stringResource(R.string.desc_rotate),
@@ -593,6 +628,9 @@ private fun VideoSurface(
                         override fun onSurfaceTextureAvailable(st: SurfaceTexture, w: Int, h: Int) {
                             onSurfaceReady(true)
                             vm.setSurface(Surface(st))
+                            // Auto-conexao (fork TV): com endereco salvo nos
+                            // prefs, conecta assim que a superficie existir.
+                            vm.tryAutoConnect()
                         }
 
                         override fun onSurfaceTextureSizeChanged(st: SurfaceTexture, w: Int, h: Int) {}
@@ -1072,7 +1110,7 @@ private fun HoldIconButton(
 
 /** Botao de vidro para o HUD sobre o video. */
 @Composable
-private fun GlassIconButton(
+internal fun GlassIconButton(
     icon: ImageVector,
     description: String,
     onClick: () -> Unit,
