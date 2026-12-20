@@ -37,10 +37,10 @@ android {
         applicationId = "br.yoofree.app"
         minSdk = 24
         targetSdk = 34
-        versionCode = 26
-        versionName = "1.1.0"
-        buildConfigField("String", "VERSION_NAME", "\"1.1.0\"")
-        buildConfigField("int", "VERSION_CODE", "26")
+        versionCode = 29
+        versionName = "1.2.0-grid"
+        buildConfigField("String", "VERSION_NAME", "\"1.2.0-grid\"")
+        buildConfigField("int", "VERSION_CODE", "29")
     }
 
     signingConfigs {
