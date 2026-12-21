@@ -4,12 +4,12 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>YooFree — sua câmera IP, sem nuvem</title>
-<meta name="description" content="App aberto, sem anúncios e sem nuvem para câmeras Yoosee/GW, O-KAM/VeePai (QC12) e RTSP/ONVIF: Android 7+, Windows x64/ARM64, Linux x86_64 e macOS. Vídeo 1080p H.264/H.265, áudio, PTZ, zoom e gravação direto da rede local.">
+<meta name="description" content="App aberto, sem anúncios e sem nuvem para câmeras Yoosee/GW, O-KAM/VeePai (QC12) e RTSP/ONVIF: Android 7+, iOS 15+ (beta), Windows x64/ARM64, Linux x86_64 e macOS. Vídeo 1080p H.264/H.265, áudio, PTZ, zoom e gravação direto da rede local.">
 <link rel="canonical" href="https://yoofree.qd.je/">
 <meta property="og:type" content="website">
 <meta property="og:url" content="https://yoofree.qd.je/">
 <meta property="og:title" content="YooFree — sua câmera IP, sem nuvem">
-<meta property="og:description" content="Android, Windows x64/ARM64, Linux e macOS. Vídeo 1080p, PTZ, zoom e gravação direto da rede local — sem conta, sem anúncio, sem telemetria.">
+<meta property="og:description" content="Android, iOS (beta), Windows x64/ARM64, Linux e macOS. Vídeo 1080p, PTZ, zoom e gravação direto da rede local — sem conta, sem anúncio, sem telemetria.">
 <meta property="og:image" content="https://yoofree.qd.je/assets/shots/promo-1.jpg">
 <meta name="twitter:card" content="summary_large_image">
 <meta name="google-site-verification" content="Txkq8UIUNgKTGXsj2JBfvyD6CUwXYbXvgUuVLLDFzaQ" />
@@ -25,10 +25,10 @@
   "name": "YooFree",
   "url": "https://yoofree.qd.je/",
   "downloadUrl": "https://github.com/Wennington123/YooFree/releases/latest",
-  "operatingSystem": "Android 7+, Windows, Linux, macOS",
+  "operatingSystem": "Android 7+, iOS 15+ (beta), Windows, Linux, macOS",
   "applicationCategory": "MultimediaApplication",
   "softwareVersion": "1.1.0",
-  "description": "Cliente aberto para câmeras Yoosee/GW, O-KAM/VeePai (QC12) e RTSP/ONVIF no Android, Windows, Linux e macOS. Vídeo HEVC/H.265 ou H.264 1080p, áudio, PTZ, zoom e gravação local, direto da rede — sem nuvem, conta ou telemetria.",
+  "description": "Cliente aberto para câmeras Yoosee/GW, O-KAM/VeePai (QC12) e RTSP/ONVIF no Android, iOS (beta), Windows, Linux e macOS. Vídeo HEVC/H.265 ou H.264 1080p, áudio, PTZ, zoom e gravação local, direto da rede — sem nuvem, conta ou telemetria.",
   "offers": { "@type": "Offer", "price": "0", "priceCurrency": "BRL" },
   "license": "https://www.gnu.org/licenses/gpl-3.0.html",
   "sameAs": "https://github.com/Wennington123/YooFree"
@@ -141,9 +141,14 @@
             <svg aria-hidden="true"><use href="#i-windows"/></svg>
             Baixar para Windows
           </a>
+          <a class="btn ghost" href="https://github.com/Wennington123/YooFree/releases/download/ios-latest/YooFree-unsigned.ipa">
+            <svg aria-hidden="true"><use href="#i-apple"/></svg>
+            Baixar para iOS (beta)
+          </a>
         </div>
         <ul class="hero-meta">
           <li>Android 7+</li>
+          <li>iOS 15+ · IPA unsigned (beta)</li>
           <li>Windows x64 e ARM64</li>
           <li>Linux x86_64</li>
           <li>macOS arm64 e Intel</li>
@@ -174,7 +179,7 @@
       <div class="section-head">
         <h2 id="plataformas-h">O mesmo app no celular e no computador</h2>
         <p class="sub">O Android é o mais maduro; Windows, Linux e macOS rodam o mesmo protocolo em
-          pacotes autocontidos.</p>
+          pacotes autocontidos, e o iOS chega em beta como IPA sem assinatura.</p>
       </div>
       <div class="platforms">
         <article class="platform">
@@ -197,6 +202,29 @@
               <svg aria-hidden="true"><use href="#i-download"/></svg> Baixar APK
             </a>
             <a class="text-link" href="#baixar">Todas as lojas <span aria-hidden="true">↓</span></a>
+          </div>
+        </article>
+
+        <article class="platform">
+          <div class="platform-top">
+            <span class="platform-icon"><svg aria-hidden="true"><use href="#i-apple"/></svg></span>
+            <div>
+              <h3>iOS</h3>
+              <p class="meta">15.0+ · IPA unsigned · beta 0.1.0</p>
+            </div>
+          </div>
+          <p>App nativo em Swift/SwiftUI com o mesmo cliente RTSP próprio: vídeo HEVC/H.264,
+            áudio G.711, PTZ (RTSP ou ONVIF), zoom por gesto, gravação MP4 e diagnóstico.</p>
+          <ul>
+            <li>Sem conta paga da Apple: o IPA sai sem assinatura do CI</li>
+            <li>Assine no aparelho com SideStore, Feather ou Impactor</li>
+            <li>Roda também dentro do LiveContainer</li>
+          </ul>
+          <div class="actions">
+            <a class="btn primary" href="https://github.com/Wennington123/YooFree/releases/download/ios-latest/YooFree-unsigned.ipa">
+              <svg aria-hidden="true"><use href="#i-download"/></svg> Baixar IPA (beta)
+            </a>
+            <a class="text-link" href="#baixar-ios">Como instalar <span aria-hidden="true">↓</span></a>
           </div>
         </article>
 
@@ -353,7 +381,9 @@
       <div class="section-head">
         <h2 id="baixar-h">Baixar</h2>
         <p class="sub">Gratuito e aberto em todas as plataformas. O APK é assinado; o AppImage, o
-          .app do macOS e o instalador do Windows não pedem root nem conta.</p>
+          .app do macOS e o instalador do Windows não pedem root nem conta. No iOS o IPA é
+          unsigned: você assina no aparelho com SideStore, Feather ou Impactor (ou roda no
+          LiveContainer).</p>
       </div>
 
       <div class="dl-grid">
@@ -523,6 +553,7 @@ curl -fLO https://github.com/Wennington123/YooFree/releases/download/desktop-lat
         <li class="done"><span class="state">feito</span><span><b>App para Linux 0.3.2</b> em AppImage: grade multi-câmera, XMEye/iCSee, O-KAM/VeePai, codec pelo SDP/probe, gravação H.264/H.265 no IDR, PTZ ONVIF com fallback RTSP e CSD in-band reanexado no keyframe (corrige tela preta).</span></li>
         <li class="done"><span class="state">feito</span><span><b>App para Windows 0.3.2</b> em instalador <code>.exe</code> e portátil <code>.zip</code>, para x64 e ARM64 (Snapdragon, Galaxy Book Go, Surface ARM).</span></li>
         <li class="done"><span class="state">feito</span><span><b>App para macOS 0.3.2</b> em <code>.dmg</code> para Apple Silicon e Intel, com grade multi-câmera e XMEye/iCSee.</span></li>
+        <li class="now"><span class="state">beta</span><span><b>App para iOS 0.1.0 (beta)</b>: cliente RTSP próprio, vídeo HEVC/H.264, áudio G.711, PTZ RTSP/ONVIF, zoom, rotação, gravação MP4 e diagnóstico — IPA unsigned para testar com SideStore, Feather, Impactor ou LiveContainer.</span></li>
         <li class="now"><span class="state">agora</span><span><b>Multi-câmera no Android e gravação em segundo plano</b> (1.2.0).</span></li>
         <li><span class="state">próximo</span><span><b>PTZ pelo protocolo nativo (DVRIP)</b> e leitura do cartão SD, como os apps oficiais das câmeras.</span></li>
         <li><span class="state">próximo</span><span><b>Acesso remoto</b>: o estudo concluiu que VPN é a rota confiável hoje.</span></li>
@@ -567,7 +598,7 @@ curl -fLO https://github.com/Wennington123/YooFree/releases/download/desktop-lat
       <a href="https://ko-fi.com/wenningtondaquino">Ko-fi</a>
     </nav>
     <div>
-      <p class="versions">Android 1.1.0 · Linux 0.3.2 · Windows 0.3.2 · macOS 0.3.2 · GPL-3.0-or-later</p>
+      <p class="versions">Android 1.1.0 · iOS 0.1.0 beta · Linux 0.3.2 · Windows 0.3.2 · macOS 0.3.2 · GPL-3.0-or-later</p>
       <p>Projeto independente, sem vínculo com Yoosee ou Gwell. Use apenas em câmeras suas.</p>
       <p>Contato: <a href="mailto:wenningtondiasx25@gmail.com">wenningtondiasx25@gmail.com</a></p>
     </div>
