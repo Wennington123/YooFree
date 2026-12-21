@@ -89,6 +89,9 @@ O workflow:
 
 ## Instalação (lado do usuário)
 
+Tutorial completo (SideStore, LiveContainer, Feather e Impactor):
+[docs/IOS-INSTALL.md](../docs/IOS-INSTALL.md) · https://yoofree.qd.je/ios.html
+
 - **SideStore** / **AltStore Classic** / **Feather**: adicione a fonte
   `https://yoofree.qd.je/ios/apps.json`.
 - **Impactor** / **LiveContainer**: baixe o

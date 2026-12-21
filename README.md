@@ -69,7 +69,7 @@ sem telemetria**. Só você e a sua câmera.
 | **macOS** Intel | `YooFree-x86_64.dmg` 0.3.2 | [DMG direto](../../releases/download/desktop-latest/YooFree-x86_64.dmg) · [.zip](../../releases/download/desktop-latest/YooFree-x86_64.zip) |
 | **Windows** x64 | `YooFree-Setup-x64.exe` 0.3.2 (Intel/AMD) | [Instalador](../../releases/download/desktop-latest/YooFree-Setup-x64.exe) · [portátil .zip](../../releases/download/desktop-latest/YooFree-windows-x64.zip) |
 | **Windows** ARM64 | `YooFree-Setup-arm64.exe` 0.3.2 (Snapdragon, Galaxy Book Go, Surface ARM) | [Instalador](../../releases/download/desktop-latest/YooFree-Setup-arm64.exe) · [portátil .zip](../../releases/download/desktop-latest/YooFree-windows-arm64.zip) |
-| **iOS** 15+ | `YooFree-unsigned.ipa` 0.1.0 (beta, sem assinatura) | [IPA direto](../../releases/download/ios-latest/YooFree-unsigned.ipa) · [fonte SideStore/Feather/AltStore](https://yoofree.qd.je/ios/apps.json) |
+| **iOS** 15+ | `YooFree-unsigned.ipa` 0.1.0 (beta, sem assinatura) | [IPA direto](../../releases/download/ios-latest/YooFree-unsigned.ipa) · [fonte SideStore/Feather/AltStore](https://yoofree.qd.je/ios/apps.json) · [como instalar](https://yoofree.qd.je/ios.html) |
 
 As versões são publicadas separadas por plataforma: tags `v1.x` (Android) e
 `desktop-v0.x` (Linux, macOS e Windows). No momento Linux, macOS e Windows

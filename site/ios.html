@@ -1,0 +1,166 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Instalar no iPhone — YooFree</title>
+<meta name="description" content="Guia passo a passo para instalar o YooFree no iPhone pelo IPA sem assinatura: SideStore, LiveContainer, Feather e Impactor.">
+<link rel="canonical" href="https://yoofree.qd.je/ios.html">
+<meta property="og:title" content="Instalar o YooFree no iPhone — YooFree">
+<meta property="og:description" content="SideStore, LiveContainer, Feather e Impactor: escolha o seu jeito de instalar o IPA sem assinatura.">
+<link rel="icon" href="assets/icon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="assets/style.css">
+</head>
+<body>
+
+<header class="hero small">
+  <a href="/" aria-label="Voltar ao início"><img src="assets/icon.svg" alt="Ícone do YooFree"></a>
+  <h1>Instalar no iPhone</h1>
+  <p class="tagline">IPA sem assinatura: SideStore, LiveContainer, Feather ou Impactor.</p>
+</header>
+
+<div class="wrap">
+  <div class="doc">
+    <p class="updated">YooFree iOS 0.1.0 (beta) · iOS 15+ · atualizado em 21 de dezembro de 2026</p>
+
+    <p class="lead">O YooFree no iOS é distribuído como um <strong>IPA sem assinatura</strong> (<em>unsigned</em>): o app é FOSS e não paga a conta de desenvolvedor da Apple (US$ 99/ano). Por isso o arquivo não instala sozinho — você assina e instala com uma ferramenta open source no aparelho (<strong>SideStore</strong> ou <strong>Feather</strong>), pelo computador (<strong>Impactor</strong>), ou roda dentro de um container (<strong>LiveContainer</strong>). Nenhuma delas é do YooFree; todas são de terceiros e têm seus próprios tutoriais.</p>
+
+    <div class="note">
+      <strong>O que baixar:</strong>
+      <ul>
+        <li><strong>IPA direto:</strong> <a href="https://github.com/Wennington123/YooFree/releases/download/ios-latest/YooFree-unsigned.ipa">YooFree-unsigned.ipa</a> (alias sempre atualizado; a versão exata fica na <a href="https://github.com/Wennington123/YooFree/releases">release</a> <code>ios-v0.1.0</code>).</li>
+        <li><strong>Fonte AltStore/SideStore/Feather:</strong> <a href="https://yoofree.qd.je/ios/apps.json"><code>https://yoofree.qd.je/ios/apps.json</code></a> — um JSON que aponta para o IPA e deixa instalar e atualizar com um toque.</li>
+      </ul>
+    </div>
+
+    <h2>Qual escolher?</h2>
+    <ul>
+      <li><strong>SideStore</strong> — instala e renova <em>no próprio iPhone</em>, sem PC no dia a dia, com Apple ID grátis. O app expira em 7 dias e é renovado pelo SideStore. Limite da conta grátis: 3 apps ativos. <em>Melhor para a maioria.</em></li>
+      <li><strong>LiveContainer</strong> — roda o YooFree <em>dentro</em> de um app-container. Você instala o LiveContainer uma vez e adiciona o YooFree (e outros apps) por dentro, sem gastar slots de apps. Também usa Apple ID grátis e renova só o container. <em>Melhor para testar vários apps ou contornar o limite de 3.</em></li>
+      <li><strong>Feather</strong> — assina e instala no aparelho usando um certificado <code>.p12</code> + <code>.mobileprovision</code>. O certificado grátis (gerado pelo Impactor com seu Apple ID) dura 7 dias; um certificado pago dura 1 ano. <em>Melhor para quem já tem certificado.</em></li>
+      <li><strong>Impactor</strong> — assina e instala pelo computador (Linux, Windows ou macOS) via cabo USB, com Apple ID grátis. <em>Melhor para uma instalação única e para gerar o <code>.p12</code>/perfil usados no Feather ou no SideStore.</em></li>
+      <li><strong>AltStore Classic</strong> — mesma fonte <code>apps.json</code> do SideStore, mas precisa do AltServer rodando num PC/Mac na mesma rede Wi-Fi para renovar a cada 7 dias.</li>
+    </ul>
+
+    <h2 id="sidestore">1. SideStore (recomendado)</h2>
+    <p>Requisitos: iPhone ou iPad com iOS/iPadOS 15.0 ou mais novo, com senha de bloqueio; Wi-Fi; um Apple ID; e um computador (Windows, macOS ou Linux) <strong>só na primeira instalação</strong>.</p>
+
+    <h3>No computador</h3>
+    <ol>
+      <li>Baixe o <strong>iloader</strong> em <a href="https://iloader.app">iloader.app</a> (ou <a href="https://github.com/nab138/iloader/releases">github.com/nab138/iloader/releases</a>) para o seu sistema.</li>
+      <li>Conecte o iPhone ao computador pelo cabo USB. Se o iPhone perguntar, toque em <em>Confiar</em> e digite a senha.</li>
+      <li>Abra o iloader, entre com o seu Apple ID (não precisa ser o mesmo da conta iCloud; o e-mail diferencia maiúsculas de minúsculas) e selecione o iPhone.</li>
+      <li>Escolha <em>Install SideStore (Stable)</em> e aguarde terminar.</li>
+    </ol>
+
+    <h3>No iPhone — preparar uma vez</h3>
+    <ol>
+      <li>Instale o <strong>LocalDevVPN</strong> na <a href="https://apps.apple.com/app/localdevvpn/id6755608044">App Store</a> e conecte a VPN (toque em <em>Permitir</em> e digite a senha). Ele precisa ficar ligado sempre que você for instalar, atualizar ou renovar apps no SideStore.</li>
+      <li>Abra <em>Ajustes → Geral → VPN e Gerenciamento de Dispositivos</em>. Em “App do Desenvolvedor”, toque no seu Apple ID → <em>Confiar</em> → <em>Permitir e Reiniciar</em>.</li>
+      <li>Abra <em>Ajustes → Privacidade e Segurança</em>, role até o fim e ative o <strong>Modo Desenvolvedor</strong>. O iPhone vai reiniciar.</li>
+      <li>Conecte o LocalDevVPN, abra o SideStore e entre com o mesmo Apple ID usado no iloader.</li>
+      <li>Em <em>My Apps</em> (Meus Apps), toque no contador <em>7 DAYS</em> ao lado do SideStore para renovar e concluir a configuração. Se aparecer a pergunta para revogar/criar certificado, aceite (<em>Yes</em> / <em>Refresh Now</em>).</li>
+    </ol>
+
+    <h3>Instalar o YooFree</h3>
+    <ol>
+      <li>No SideStore, abra a aba <strong>Sources</strong> (Fontes), toque em <strong>+</strong> e cole:<br><code>https://yoofree.qd.je/ios/apps.json</code></li>
+      <li>Volte para a lista de apps, abra <strong>YooFree</strong> e toque em <strong>Install</strong>. O SideStore baixa o IPA, assina com o seu certificado e instala.</li>
+      <li>Pronto: abra o YooFree, digite o IP da câmera (ex.: <code>192.168.1.50</code>) e toque em <strong>Conectar</strong>.</li>
+    </ol>
+
+    <p><strong>Renovar (7 dias):</strong> apps assinados com Apple ID grátis expiram em 7 dias. Com o LocalDevVPN conectado, abra o SideStore de vez em quando e toque em <em>Refresh</em> / no contador de dias — ou ative o refresh em segundo plano do SideStore. Se o app expirar, o ícone fica cinza e basta renovar no SideStore (os dados não se perdem).</p>
+
+    <div class="note">
+      <strong>Limites da conta grátis:</strong> até 3 apps ativos e 10 App IDs a cada 7 dias. O “pairing file” do SideStore pode expirar se você atualizar ou restaurar o iOS — se o SideStore parar de instalar, refaça a instalação do pairing pelo iloader.
+    </div>
+
+    <h2 id="livecontainer">2. LiveContainer</h2>
+    <p>O LiveContainer é um iniciador de apps: ele usa <strong>um único app e um único App ID</strong> e roda os outros apps por dentro, cada um com seus dados. Assim o limite de 3 apps da conta grátis não se aplica ao YooFree.</p>
+
+    <h3>Escolha o pacote</h3>
+    <ul>
+      <li><strong>LiveContainer+SideStore.ipa</strong> (recomendado): o SideStore já vem embutido, gasta só um slot e renova tudo pelo próprio aparelho. Baixe em <a href="https://github.com/LiveContainer/LiveContainer/releases/latest/download/LiveContainer+SideStore.ipa">LiveContainer+SideStore.ipa</a>.</li>
+      <li><strong>LiveContainer.ipa</strong> (standalone): use se você já tem SideStore 0.6.2+ ou AltStore 2.2.1+ e prefere instalar o LiveContainer por ele. Baixe em <a href="https://github.com/LiveContainer/LiveContainer/releases/latest/download/LiveContainer.ipa">LiveContainer.ipa</a>.</li>
+    </ul>
+    <p>Baixe sempre das <a href="https://github.com/LiveContainer/LiveContainer/releases">releases oficiais</a>: builds fechados de terceiros podem ler os dados e senhas dos apps dentro do container.</p>
+
+    <h3>Instalar o LiveContainer</h3>
+    <ol>
+      <li><strong>Pacote +SideStore:</strong> instale o <code>LiveContainer+SideStore.ipa</code> pelo computador com o <a href="https://github.com/nab138/iloader/releases">iloader</a> (ou pelo Impactor, abaixo). No iPhone, confie no app do desenvolvedor e ative o Modo Desenvolvedor como no tutorial do SideStore.</li>
+      <li><strong>Standalone:</strong> baixe o <code>LiveContainer.ipa</code> no iPhone (Safari → Arquivos) e instale-o pelo SideStore (Fontes → ou pelo botão de instalar IPA local).</li>
+      <li>Abra o LiveContainer. Se você usou o pacote +SideStore, entre com o Apple ID e conecte o LocalDevVPN (o SideStore embutido funciona como no tutorial acima).</li>
+    </ol>
+
+    <h3>Instalar o YooFree dentro do LiveContainer</h3>
+    <ol>
+      <li>Baixe o <a href="https://github.com/Wennington123/YooFree/releases/download/ios-latest/YooFree-unsigned.ipa">YooFree-unsigned.ipa</a> (pelo Safari no iPhone, ou mande do computador para o app Arquivos).</li>
+      <li>Abra o LiveContainer → aba <strong>Apps</strong> → botão <strong>+</strong> no canto superior direito → selecione o <code>YooFree-unsigned.ipa</code>.</li>
+      <li>Toque no <strong>YooFree</strong> na lista para abrir. Pressione e segure para gerenciar (renomear, dados, atalho na tela de início).</li>
+      <li>Para atualizar, baixe o IPA novo e repita o passo 2; o LiveContainer prepara e assina a versão nova. Renove o <strong>LiveContainer</strong> a cada 7 dias no SideStore (embutido ou standalone) — o YooFree em si não gasta slot nem renovação própria.</li>
+    </ol>
+
+    <p><strong>Limitações do container:</strong> extensões de app e notificações push remotas não funcionam; permissões são compartilhadas entre os apps do container; os containers não são isolados entre si (instale só apps confiáveis). O YooFree não precisa de JIT. Se o seletor de arquivos falhar em algum app, ative <em>Fix File Picker</em> nas configurações do app dentro do LiveContainer. As gravações do YooFree ficam na pasta Documentos do app — dentro do LiveContainer elas ficam no container do LiveContainer (use o gerenciamento de dados do app para exportar); fora dele, aparecem no app <strong>Arquivos → YooFree</strong>.</p>
+
+    <h2 id="feather">3. Feather</h2>
+    <p>O Feather assina e instala apps no próprio aparelho usando um certificado <code>.p12</code> + <code>.mobileprovision</code>. Ele é útil se você já tem um certificado (pago ou gerado pelo Impactor com Apple ID grátis).</p>
+    <ol>
+      <li>Instale o Feather: baixe o <code>Feather.ipa</code> nas <a href="https://github.com/CLARATION/Feather/releases">releases oficiais</a> e instale pelo <a href="https://github.com/nab138/iloader/releases">iloader</a> ou pelo Impactor (ou pelo SideStore, se preferir).</li>
+      <li>Gere/obtenha seu certificado: no Impactor (tutorial abaixo), use o Apple ID para criar o <code>.p12</code> e o <code>.mobileprovision</code>; ou use um certificado pago do Apple Developer Program. Evite certificados “compartilhados” de terceiros: eles são revogados com frequência.</li>
+      <li>Abra o Feather → <strong>Certificates</strong> → importe o <code>.p12</code> e o <code>.mobileprovision</code>.</li>
+      <li>Abra <strong>Sources</strong> → <strong>+</strong> → cole <code>https://yoofree.qd.je/ios/apps.json</code>.</li>
+      <li>Abra o YooFree na fonte e toque em <strong>Get</strong> / <strong>Install</strong>. O Feather baixa o IPA, assina e instala.</li>
+    </ol>
+    <p>Alternativa sem fonte: baixe o <code>YooFree-unsigned.ipa</code>, importe pelo Feather (aba de arquivos/biblioteca) e toque em assinar/instalar. Certificado grátis expira em 7 dias e precisa ser reconfigurado; certificado pago dura 1 ano.</p>
+
+    <h2 id="impactor">4. Impactor (pelo computador)</h2>
+    <p>O Impactor (antigo PlumeImpactor) é um assinador de desktop open source (MIT) para Linux, Windows e macOS. O projeto está arquivado, mas as releases continuam disponíveis; para SideStore o caminho recomendado hoje é o iloader.</p>
+    <ol>
+      <li>Baixe o Impactor nas <a href="https://github.com/CLARATION/Impactor/releases">releases</a> e abra no computador.</li>
+      <li>Conecte o iPhone pelo cabo USB e toque em <em>Confiar</em>.</li>
+      <li>Entre com o seu Apple ID (conta grátis) e selecione o iPhone.</li>
+      <li>Escolha o <code>YooFree-unsigned.ipa</code> e mande assinar/instalar.</li>
+      <li>No iPhone, confie no app do desenvolvedor (<em>Ajustes → Geral → VPN e Gerenciamento de Dispositivos</em>) e ative o Modo Desenvolvedor, se pedir.</li>
+      <li>O app expira em 7 dias: repita a instalação ou exporte o <code>.p12</code>/perfil gerado pelo Impactor para usar no Feather ou no SideStore.</li>
+    </ol>
+
+    <h2>Atualizar o YooFree</h2>
+    <ul>
+      <li><strong>SideStore / Feather (pela fonte):</strong> a atualização aparece na lista de apps; toque em <em>Update</em>. O alias <code>ios-latest</code> é atualizado a cada release.</li>
+      <li><strong>LiveContainer / Impactor:</strong> baixe o IPA novo e importe/instale por cima. O bundle é sempre <code>br.yoofree.app</code>, então os dados e configurações são mantidos.</li>
+    </ul>
+
+    <h2>Problemas comuns</h2>
+    <ul>
+      <li><strong>Não instala ou fecha ao abrir:</strong> confirme o Modo Desenvolvedor ativo, o certificado confiado em VPN e Gerenciamento de Dispositivos e, no SideStore, o LocalDevVPN conectado.</li>
+      <li><strong>“A câmera exige senha RTSP (Digest)”:</strong> preencha o campo de senha (usuário <code>admin</code>) e conecte de novo. A senha não é salva.</li>
+      <li><strong>Tela preta com “Conectado”:</strong> abra <em>Configurações → Copiar relatório</em> e envie na issue de teste com o modelo e o firmware da câmera.</li>
+      <li><strong>O app expirou:</strong> renove no SideStore/Feather ou reinstale pelo Impactor/LiveContainer. Os dados continuam no aparelho.</li>
+      <li><strong>Gravação não aparece no app Arquivos:</strong> fora do LiveContainer ela fica em <em>Arquivos → YooFree</em>; dentro do LiveContainer, no container do app.</li>
+      <li><strong>Dá para usar o TrollStore?</strong> O TrollStore só funciona em versões específicas e antigas do iOS (14.0 beta 2–16.6.1, 16.7 RC e 17.0) e tem licença que não é FOSS; se você já o usa, até dá para abrir o IPA por ele, mas não é a rota recomendada neste guia.</li>
+    </ul>
+
+    <h2>Testando e ajudando</h2>
+    <p>O iOS 0.1.0 é <strong>beta</strong>: o cliente RTSP, o vídeo HEVC/H.264, o áudio G.711, o PTZ, o zoom, a gravação e o diagnóstico foram validados no CI (38 testes unitários) e precisam de validação em iPhones e câmeras reais. Se algo falhar, abra uma issue com o modelo <strong>“Teste do app iOS (beta)”</strong> no <a href="https://github.com/Wennington123/YooFree/issues/new/choose">GitHub</a>, contando modelo/firmware da câmera, versão do iOS, instalador usado e o relatório copiado do app.</p>
+
+    <hr>
+
+    <p><a href="/">← Voltar ao início</a> · <a href="privacidade.html">Privacidade</a> · <a href="licenca.html">Licença</a></p>
+  </div>
+</div>
+
+<footer>
+  <nav>
+    <a href="https://github.com/Wennington123/YooFree">GitHub</a> ·
+    <a href="https://github.com/Wennington123/YooFree/releases">Releases</a> ·
+    <a href="https://github.com/Wennington123/YooFree/issues">Issues</a> ·
+    <a href="licenca.html">Licença</a> ·
+    <a href="privacidade.html">Privacidade</a> ·
+    <a href="https://ko-fi.com/wenningtondaquino">Ko-fi</a>
+  </nav>
+  <p>GPL-3.0-or-later. Projeto independente, sem vínculo com Yoosee ou Gwell.</p>
+  <p>Contato: <a href="mailto:wenningtondiasx25@gmail.com">wenningtondiasx25@gmail.com</a></p>
+</footer>
+
+</body>
+</html>
