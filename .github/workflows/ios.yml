@@ -1,0 +1,226 @@
+name: ios
+
+# Builda o app iOS (Swift + SwiftUI) sem assinatura e publica o IPA unsigned
+# para instalar com SideStore / Feather / Impactor / LiveContainer.
+# Nao precisa de secrets: a assinatura acontece no aparelho do usuario.
+# Manual para release: workflow_dispatch com release_tag=ios-vX.Y.Z.
+
+on:
+  push:
+    paths:
+      - 'ios/**'
+      - '.github/workflows/ios.yml'
+  pull_request:
+    paths:
+      - 'ios/**'
+      - '.github/workflows/ios.yml'
+  workflow_dispatch:
+    inputs:
+      release_tag:
+        description: 'Tag da release (ex.: ios-v0.1.0). Vazio = apenas builda.'
+        required: false
+        default: ''
+
+permissions:
+  contents: write
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name != 'workflow_dispatch' }}
+
+env:
+  SCHEME: YooFree
+  PROJECT: ios/YooFree.xcodeproj
+
+jobs:
+  build:
+    runs-on: macos-26
+    env:
+      # Pinado de proposito: o Xcode padrao do runner muda sem aviso.
+      DEVELOPER_DIR: /Applications/Xcode_26.6.app/Contents/Developer
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Conferir Xcode e SDK
+        run: |
+          set -euo pipefail
+          xcodebuild -version
+          xcodebuild -version | head -1 | grep -qx 'Xcode 26.6' || {
+            echo "Xcode inesperado no runner macos-26 (esperado 26.6)"
+            exit 1
+          }
+          echo "iOS SDK $(xcrun --sdk iphoneos --show-sdk-version)"
+
+      - name: Instalar XcodeGen
+        run: command -v xcodegen >/dev/null 2>&1 || brew install xcodegen
+
+      - name: Gerar projeto Xcode
+        run: (cd ios && xcodegen generate)
+
+      - name: Build unsigned
+        run: |
+          set -euo pipefail
+          xcodebuild \
+            -project "$PROJECT" \
+            -scheme "$SCHEME" \
+            -configuration Release \
+            -sdk iphoneos \
+            -destination 'generic/platform=iOS' \
+            -derivedDataPath build/ios-dd \
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGN_IDENTITY="" \
+            DEVELOPMENT_TEAM="" \
+            build
+
+      - name: Empacotar IPA unsigned
+        run: |
+          set -euo pipefail
+          APP="build/ios-dd/Build/Products/Release-iphoneos/YooFree.app"
+          test -d "$APP"
+          rm -rf build/ipa build/YooFree-unsigned.ipa
+          mkdir -p build/ipa/Payload
+          cp -R "$APP" build/ipa/Payload/YooFree.app
+          rm -rf build/ipa/Payload/YooFree.app/_CodeSignature
+          (cd build/ipa && zip -qry ../YooFree-unsigned.ipa Payload)
+
+          # Validacoes basicas antes de publicar
+          plutil -lint build/ipa/Payload/YooFree.app/Info.plist
+          file build/ipa/Payload/YooFree.app/YooFree | grep -q 'Mach-O' || {
+            echo "binario nao e Mach-O"
+            exit 1
+          }
+          unzip -l build/YooFree-unsigned.ipa
+          shasum -a 256 build/YooFree-unsigned.ipa | tee build/YooFree-unsigned.ipa.sha256
+          VERSION=$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' \
+            build/ipa/Payload/YooFree.app/Info.plist)
+          echo "VERSION=$VERSION" >> "$GITHUB_ENV"
+          echo "IPA version: $VERSION"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: yoofree-ios-ipa
+          path: |
+            build/YooFree-unsigned.ipa
+            build/YooFree-unsigned.ipa.sha256
+          if-no-files-found: error
+
+  test:
+    runs-on: macos-26
+    env:
+      DEVELOPER_DIR: /Applications/Xcode_26.6.app/Contents/Developer
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Conferir Xcode e SDK
+        run: |
+          set -euo pipefail
+          xcodebuild -version | head -1 | grep -qx 'Xcode 26.6' || {
+            echo "Xcode inesperado no runner macos-26 (esperado 26.6)"
+            exit 1
+          }
+
+      - name: Instalar XcodeGen
+        run: command -v xcodegen >/dev/null 2>&1 || brew install xcodegen
+
+      - name: Gerar projeto Xcode
+        run: (cd ios && xcodegen generate)
+
+      - name: Testes unitarios (simulador)
+        run: |
+          set -euo pipefail
+          UDID=$(xcrun simctl list devices available -j | python3 -c '
+          import json, sys
+          devices = json.load(sys.stdin)["devices"]
+          for runtime in sorted(devices):
+              for device in devices[runtime]:
+                  if device.get("isAvailable") and "iPhone" in device["name"]:
+                      print(device["udid"])
+                      sys.exit(0)
+          sys.exit(1)
+          ')
+          echo "Simulador: $UDID"
+          xcodebuild test \
+            -project "$PROJECT" \
+            -scheme "$SCHEME" \
+            -destination "platform=iOS Simulator,id=$UDID" \
+            -derivedDataPath build/ios-test-dd
+
+  release:
+    if: github.event_name == 'workflow_dispatch' && inputs.release_tag != ''
+    needs: [build, test]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: yoofree-ios-ipa
+          path: dist/ios
+
+      - name: Publicar release e atualizar apps.json
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_TAG: ${{ inputs.release_tag }}
+        run: |
+          set -euo pipefail
+          IPA="dist/ios/YooFree-unsigned.ipa"
+          SHA_FILE="dist/ios/YooFree-unsigned.ipa.sha256"
+          test -f "$IPA"
+          test -f "$SHA_FILE"
+
+          case "$RELEASE_TAG" in
+            ios-v*) ;;
+            *) echo "release_tag precisa comecar com ios-v (ex.: ios-v0.1.0)"; exit 1 ;;
+          esac
+          VERSION="${RELEASE_TAG#ios-v}"
+
+          PROJECT_VERSION=$(grep -E '^[[:space:]]*MARKETING_VERSION:' ios/project.yml \
+            | head -1 | sed -E 's/.*"([^"]+)".*/\1/')
+          if [ "$VERSION" != "$PROJECT_VERSION" ]; then
+            echo "release_tag $RELEASE_TAG != MARKETING_VERSION $PROJECT_VERSION (ios/project.yml)"
+            exit 1
+          fi
+
+          VERSIONED="YooFree-${VERSION}.ipa"
+          cp "$IPA" "dist/ios/$VERSIONED"
+          SHA256=$(cut -d' ' -f1 "$SHA_FILE")
+
+          NOTES=$(printf '%s\n' \
+            "IPA iOS ${VERSION} (unsigned) gerado pelo workflow ios, commit ${GITHUB_SHA:0:7}." \
+            "" \
+            "Assine e instale com SideStore, Feather ou Impactor, ou rode dentro do LiveContainer." \
+            "Fonte AltStore/SideStore: https://yoofree.qd.je/ios/apps.json")
+          if gh release view "$RELEASE_TAG" >/dev/null 2>&1; then
+            gh release upload "$RELEASE_TAG" "$IPA" "dist/ios/$VERSIONED" --clobber
+          else
+            gh release create "$RELEASE_TAG" "$IPA" "dist/ios/$VERSIONED" \
+              --target "$GITHUB_SHA" \
+              --title "YooFree iOS ${VERSION}" \
+              --notes "$NOTES"
+          fi
+
+          # alias rolling: o README/site apontam pra
+          # releases/download/ios-latest/YooFree-unsigned.ipa (estavel entre releases)
+          if ! gh release view ios-latest >/dev/null 2>&1; then
+            gh release create ios-latest --target "$GITHUB_SHA" --prerelease \
+              --title "YooFree iOS (latest)" \
+              --notes "Aponta sempre para o IPA unsigned mais recente. O arquivo versionado fica na release da versao."
+          fi
+          gh release upload ios-latest "$IPA" "dist/ios/$VERSIONED" --clobber
+
+          python3 ios/scripts/make_apps_json.py \
+            --version "$VERSION" \
+            --ipa "$IPA" \
+            --sha256 "$SHA256" \
+            --output site/ios/apps.json
+
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add site/ios/apps.json
+          if git diff --cached --quiet; then
+            echo "apps.json sem mudanca"
+          else
+            git commit -m "chore: apps.json iOS ${VERSION}"
+            git push
+          fi
