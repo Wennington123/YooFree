@@ -150,6 +150,9 @@ jobs:
     if: github.event_name == 'workflow_dispatch' && inputs.release_tag != ''
     needs: [build, test]
     runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      actions: write
     steps:
       - uses: actions/checkout@v4
 
@@ -223,4 +226,8 @@ jobs:
           else
             git commit -m "chore: apps.json iOS ${VERSION}"
             git push
+            # push com GITHUB_TOKEN nao dispara outro workflow: pede o deploy
+            # do Pages explicitamente para https://yoofree.qd.je/ios/apps.json
+            # nao ficar com a versao antiga.
+            gh workflow run pages.yml
           fi
