@@ -91,21 +91,32 @@
   <symbol id="i-arrow-right" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
     <path d="M4 12h15M14 7l5 5-5 5"/>
   </symbol>
+  <symbol id="i-menu" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round">
+    <path d="M4 7h16M4 12h16M4 17h16"/>
+  </symbol>
 </svg>
 
 <header class="site-head">
-  <div class="wrap">
+  <div class="wrap header-inner">
     <a class="brand" href="/">
       <img src="assets/icon.svg" alt="" width="28" height="28">
       YooFree
     </a>
-    <nav aria-label="Seções">
-      <a href="#plataformas">Plataformas</a>
-      <a href="#recursos">Recursos</a>
-      <a href="#capturas">Capturas</a>
-      <a href="#baixar">Baixar</a>
-      <a href="ios.html">Instalar no iPhone</a>
-      <a href="#apoiar">Apoiar</a>
+    <nav class="site-nav" aria-label="Seções">
+      <button class="menu-button" type="button" aria-label="Menu"
+        popovertarget="site-menu" popovertargetaction="toggle"
+        aria-controls="site-menu" aria-expanded="false">
+        <svg aria-hidden="true"><use href="#i-menu"/></svg>
+        <span>Menu</span>
+      </button>
+      <ul id="site-menu" class="site-menu" popover="auto">
+        <li><a href="#plataformas">Plataformas</a></li>
+        <li><a href="#recursos">Recursos</a></li>
+        <li><a href="#capturas">Capturas</a></li>
+        <li><a href="#baixar">Baixar</a></li>
+        <li><a href="ios.html">Instalar no iPhone</a></li>
+        <li><a href="#apoiar">Apoiar</a></li>
+      </ul>
     </nav>
     <div class="head-actions">
       <a class="btn ghost small" href="https://github.com/Wennington123/YooFree">
@@ -130,25 +141,7 @@
             <svg aria-hidden="true"><use href="#i-download"/></svg>
             Baixar para Android
           </a>
-          <a class="btn ghost" href="https://github.com/Wennington123/YooFree/releases/download/desktop-latest/YooFree-x86_64.AppImage">
-            <svg aria-hidden="true"><use href="#i-linux"/></svg>
-            Baixar para Linux
-          </a>
-          <a class="btn ghost" href="https://github.com/Wennington123/YooFree/releases/download/desktop-latest/YooFree-arm64.dmg">
-            <svg aria-hidden="true"><use href="#i-apple"/></svg>
-            Baixar para macOS
-          </a>
-          <a class="btn ghost" href="https://github.com/Wennington123/YooFree/releases/download/desktop-latest/YooFree-Setup-x64.exe">
-            <svg aria-hidden="true"><use href="#i-windows"/></svg>
-            Baixar para Windows
-          </a>
-          <a class="btn ghost" href="https://github.com/Wennington123/YooFree/releases/download/ios-latest/YooFree-unsigned.ipa">
-            <svg aria-hidden="true"><use href="#i-apple"/></svg>
-            Baixar para iOS (beta)
-          </a>
-          <a class="btn ghost" href="ios.html">
-            Como instalar no iPhone
-          </a>
+          <a class="btn ghost" href="#plataformas">Outras plataformas</a>
         </div>
         <ul class="hero-meta">
           <li>Android 7+</li>
@@ -228,7 +221,7 @@
             <a class="btn primary" href="https://github.com/Wennington123/YooFree/releases/download/ios-latest/YooFree-unsigned.ipa">
               <svg aria-hidden="true"><use href="#i-download"/></svg> Baixar IPA (beta)
             </a>
-            <a class="btn ghost" href="ios.html">Como instalar</a>
+            <a class="text-link" href="ios.html">Como instalar <span aria-hidden="true">→</span></a>
           </div>
         </article>
 
@@ -398,21 +391,17 @@
 curl -fLO https://github.com/Wennington123/YooFree/releases/download/ios-latest/YooFree-unsigned.ipa</code></pre>
           <div class="cta" style="margin-top:14px">
             <a class="btn primary" href="https://github.com/Wennington123/YooFree/releases/download/ios-latest/YooFree-unsigned.ipa">
-              <svg aria-hidden="true"><use href="#i-download"/></svg> IPA direto
-            </a>
-            <a class="btn ghost" href="https://yoofree.qd.je/ios/apps.json">
-              Fonte SideStore / Feather
+              <svg aria-hidden="true"><use href="#i-download"/></svg> Baixar IPA
             </a>
             <a class="btn ghost" href="ios.html">
-              Tutorial de instalação
+              Como instalar no iPhone
             </a>
           </div>
           <p class="req">Sem conta paga da Apple e sem Mac: o IPA sai sem assinatura do CI e
-            você assina no aparelho com <b>SideStore</b> (fonte <code>https://yoofree.qd.je/ios/apps.json</code>),
+            você assina no aparelho com <b>SideStore</b> (fonte
+            <a href="ios/apps.json"><code>https://yoofree.qd.je/ios/apps.json</code></a>),
             <b>Feather</b> (mesma fonte) ou <b>Impactor</b>; no <b>LiveContainer</b> o IPA roda
             dentro do container. Em beta: envie o relatório de diagnóstico se algo falhar.</p>
-          <p class="more-links">Passo a passo completo:
-            <a href="ios.html">SideStore, LiveContainer, Feather e Impactor</a>.</p>
         </div>
 
         <div class="dl-col">
@@ -615,5 +604,6 @@ curl -fLO https://github.com/Wennington123/YooFree/releases/download/desktop-lat
   </div>
 </footer>
 
+<script src="assets/nav.js" defer></script>
 </body>
 </html>
