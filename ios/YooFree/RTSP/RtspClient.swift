@@ -773,7 +773,7 @@ final class RtspClient {
                 let method = parts.first ?? ""
                 let uri = parts.count > 1 ? parts[1] : ""
                 authNc += 1
-                if let header = DigestAuth.digestHeader(
+                if DigestAuth.digestHeader(
                     challenge: challenge,
                     method: method,
                     uri: uri,
@@ -781,7 +781,7 @@ final class RtspClient {
                     password: password,
                     nc: authNc,
                     cnonce: cnonce
-                ) {
+                ) != nil {
                     authChallenge = challenge
                     return try send(line, headers: headers)
                 }

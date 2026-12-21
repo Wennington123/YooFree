@@ -1,17 +1,44 @@
 # iOS (YooFree)
 
-App nativo em Swift/SwiftUI (em desenvolvimento). O build roda no GitHub
-Actions (`macos-26` + Xcode 26.6) e gera um **IPA unsigned** — sem certificado
-Apple nem secrets. Quem assina na instalação é o usuário (SideStore, Feather,
-Impactor) ou o app roda dentro do LiveContainer.
+App nativo em Swift/SwiftUI (beta 0.1.0). O build roda no GitHub Actions
+(`macos-26` + Xcode 26.6) e gera um **IPA unsigned** — sem certificado Apple nem
+secrets. Quem assina na instalação é o usuário (SideStore, Feather, Impactor)
+ou o app roda dentro do LiveContainer.
+
+## O que já tem
+
+- Cliente RTSP próprio: `OPTIONS` → `SETUP` direto → `PLAY` (sem `DESCRIBE`,
+  que nessas câmeras responde 400 e envenena a conexão), fallback `DESCRIBE`,
+  varredura de caminhos, Digest/Basic, keepalive e reconexão automática
+  (2–10 s, até 5 tentativas).
+- Vídeo HEVC/H.265 e H.264: depacketização RTP própria (inclui câmeras sem bit
+  marker, issue #28) e exibição com `AVSampleBufferDisplayLayer` (decodificação
+  por hardware).
+- Áudio G.711 A-law/µ-law via `AVAudioEngine`, com taxa inferida (8 ou 16 kHz).
+- PTZ por `SET_PARAMETER` com fallback ONVIF `ContinuousMove`; zoom óptico da
+  câmera (−/+), zoom digital por pinça (1–5x), arrastar, toque duplo e rotação.
+- Gravação MP4 local (`AVAssetWriter` passthrough, começa no primeiro IDR),
+  visível no app **Arquivos** (pasta `YooFree`).
+- Busca de câmeras na rede local (portas 554, 10554 e 10555).
+- Tema claro/escuro/sistema, PTZ invertido, modo PTZ (auto/RTSP/ONVIF),
+  glossário, diagnóstico com relatório copiável e issue pré-preenchida.
+- Inglês e português (pt-BR).
 
 ## Estrutura
 
 ```
 ios/
   project.yml          # XcodeGen: gera o YooFree.xcodeproj (nao versionado)
-  YooFree/             # fontes do app
-  YooFreeTests/        # testes unitarios (simulador)
+  YooFree/
+    App/               # entrada SwiftUI + RootView
+    Core/              # NetAddress, AppSettings, L10n, YooLog
+    RTSP/              # RtspClient, depacketizers, SdpParser, DigestAuth
+    Media/             # VideoSampleBuilder, VideoRenderer, AudioPlayer, Mp4Recorder
+    Net/               # OnvifPtz, LanScanner
+    Session/           # CameraSession, CameraController
+    UI/                # ConnectScreen, LiveScreen, SettingsView
+    Resources/         # Assets, en.lproj, pt-BR.lproj
+  YooFreeTests/        # 38 testes unitarios (simulador)
   scripts/make_apps_json.py
 ```
 
@@ -67,3 +94,13 @@ O workflow:
 - **Impactor** / **LiveContainer**: baixe o
   [`YooFree-unsigned.ipa`](https://github.com/Wennington123/YooFree/releases/download/ios-latest/YooFree-unsigned.ipa)
   direto da release `ios-latest`.
+
+O IPA é unsigned de propósito: o app é FOSS e não paga os US$ 99/ano da Apple.
+No SideStore/AltStore/Impactor com Apple ID grátis o app expira em 7 dias e
+precisa renovar; o LiveContainer contorna o limite de 3 apps.
+
+## Testando em iPhone real
+
+Use o modelo de issue **“Teste do app iOS (beta)”** e conte modelo/firmware da
+câmera, iOS, instalador e o que funcionou. Se algo falhar, em
+*Configurações → Copiar relatório* e cole o log na issue.

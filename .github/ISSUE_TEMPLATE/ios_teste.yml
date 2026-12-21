@@ -1,0 +1,71 @@
+name: Teste do app iOS (beta)
+description: Conte como foi testar o YooFree no iPhone/iPad (versão 0.1.0 beta)
+title: "[iOS] Teste: "
+labels: ["ios", "beta"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Obrigado por testar o YooFree no iOS! O app é **beta** e o IPA é **sem assinatura**
+        (você assina com SideStore, Feather ou Impactor, ou roda no LiveContainer).
+        Nenhuma senha é pedida aqui — só o modelo da câmera e o que funcionou.
+  - type: input
+    id: camera
+    attributes:
+      label: Modelo e firmware da câmera
+      placeholder: "Ex.: Yoosee GW IPC, firmware 33.00.25 / O-KAM QC12 / outra RTSP"
+    validations:
+      required: true
+  - type: input
+    id: ios
+    attributes:
+      label: Versão do iOS e do aparelho
+      placeholder: "Ex.: iOS 18.5, iPhone 13"
+    validations:
+      required: true
+  - type: dropdown
+    id: installer
+    attributes:
+      label: Como instalou
+      options:
+        - SideStore
+        - Feather
+        - Impactor (desktop)
+        - LiveContainer
+        - Outro
+    validations:
+      required: true
+  - type: checkboxes
+    id: working
+    attributes:
+      label: O que funcionou
+      options:
+        - label: Vídeo ao vivo (HEVC/H.265)
+        - label: Vídeo ao vivo (H.264)
+        - label: Áudio
+        - label: PTZ (mover a câmera)
+        - label: Zoom da câmera (- / +)
+        - label: Zoom por gesto e arrastar
+        - label: Rotacionar imagem
+        - label: Gravação MP4 (arquivo aparece no app Arquivos)
+        - label: Reconexão automática
+        - label: Modo paisagem com HUD
+        - label: Busca de câmera na rede
+  - type: textarea
+    id: problems
+    attributes:
+      label: O que falhou ou ficou estranho
+      placeholder: "Descreva o problema, em que momento aconteceu e o status mostrado na tela."
+    validations:
+      required: true
+  - type: textarea
+    id: log
+    attributes:
+      label: Relatório de diagnóstico (Configurações → Copiar relatório)
+      description: Cole aqui o relatório gerado pelo app. A senha nunca é incluída.
+      render: text
+  - type: input
+    id: address
+    attributes:
+      label: Como digitou o endereço
+      placeholder: "Ex.: 192.168.1.50, 192.168.1.50:10554 ou rtsp://..."

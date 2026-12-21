@@ -69,7 +69,7 @@ sem telemetria**. Só você e a sua câmera.
 | **macOS** Intel | `YooFree-x86_64.dmg` 0.3.2 | [DMG direto](../../releases/download/desktop-latest/YooFree-x86_64.dmg) · [.zip](../../releases/download/desktop-latest/YooFree-x86_64.zip) |
 | **Windows** x64 | `YooFree-Setup-x64.exe` 0.3.2 (Intel/AMD) | [Instalador](../../releases/download/desktop-latest/YooFree-Setup-x64.exe) · [portátil .zip](../../releases/download/desktop-latest/YooFree-windows-x64.zip) |
 | **Windows** ARM64 | `YooFree-Setup-arm64.exe` 0.3.2 (Snapdragon, Galaxy Book Go, Surface ARM) | [Instalador](../../releases/download/desktop-latest/YooFree-Setup-arm64.exe) · [portátil .zip](../../releases/download/desktop-latest/YooFree-windows-arm64.zip) |
-| **iOS** | 🚧 em desenvolvimento | [acompanhe](#todo) |
+| **iOS** 15+ | `YooFree-unsigned.ipa` 0.1.0 (beta, sem assinatura) | [IPA direto](../../releases/download/ios-latest/YooFree-unsigned.ipa) · [fonte SideStore/Feather/AltStore](https://yoofree.qd.je/ios/apps.json) |
 
 As versões são publicadas separadas por plataforma: tags `v1.x` (Android) e
 `desktop-v0.x` (Linux, macOS e Windows). No momento Linux, macOS e Windows
@@ -544,11 +544,12 @@ Ambiente de teste no desktop (sem celular físico), montado em 2026-11:
 1. ✅ **Windows 0.3.2** — instalador (`.exe`/Inno Setup) + portátil (`.zip`), x64
    e ARM64 (Snapdragon, Galaxy Book Go, Surface ARM), publicados no GitHub
    Actions (`desktop-windows.yml`) com smoke test de Qt + FFmpeg.
-2. 🍎 **Versão iOS** — app nativo (Swift + AVFoundation). O que falta é portar o
-   cliente RTSP mínimo e o muxer MP4 para Swift; a App Store também exige conta
-   paga de desenvolvedor para distribuir. Alternativa de curto prazo: exibir a
-   câmera em apps de terceiros que aceitem RTSP, o que hoje não funciona por causa
-   do `DESCRIBE 400` (veja a explicação do cliente RTSP próprio abaixo).
+2. 🧪 **Versão iOS (beta de testes)** — app nativo em Swift/SwiftUI (cliente RTSP
+   próprio, decoder por `VideoToolbox`/`AVSampleBufferDisplayLayer`, áudio G.711,
+   PTZ RTSP/ONVIF, zoom, rotação, gravação MP4 e diagnóstico). O CI
+   (`ios.yml`) publica o IPA **unsigned**; falta validar em iPhone real e
+   aparelhos variados. Instale com SideStore, Feather ou Impactor, ou rode no
+   LiveContainer — veja [ios/README.md](ios/README.md).
 3. 🔜 **Multi‑câmera e gravação em segundo plano** — engine de sessões no escopo
    da Application, grade 1/2/4 câmeras e foreground service para gravar com a
    tela desligada (1.2.0).
