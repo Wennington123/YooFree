@@ -13,6 +13,42 @@
 </head>
 <body>
 
+<svg width="0" height="0" style="position:absolute" aria-hidden="true" focusable="false">
+  <symbol id="i-menu" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round">
+    <path d="M4 7h16M4 12h16M4 17h16"/>
+  </symbol>
+</svg>
+
+<header class="site-head">
+  <div class="wrap header-inner">
+    <a class="brand" href="/">
+      <img src="assets/icon.svg" alt="" width="28" height="28">
+      YooFree
+    </a>
+    <nav class="site-nav" aria-label="Seções">
+      <button class="menu-button" type="button" aria-label="Menu"
+        popovertarget="site-menu" popovertargetaction="toggle"
+        aria-controls="site-menu" aria-expanded="false">
+        <svg aria-hidden="true"><use href="#i-menu"/></svg>
+        <span>Menu</span>
+      </button>
+      <ul id="site-menu" class="site-menu" popover="auto">
+        <li><a href="/">Início</a></li>
+        <li><a href="/#plataformas">Plataformas</a></li>
+        <li><a href="/#baixar">Baixar</a></li>
+        <li><a href="ios.html" aria-current="page">Instalar no iPhone</a></li>
+        <li><a href="privacidade.html">Privacidade</a></li>
+        <li class="menu-only"><a href="https://github.com/Wennington123/YooFree">GitHub</a></li>
+      </ul>
+    </nav>
+    <div class="head-actions">
+      <a class="btn ghost small" href="https://github.com/Wennington123/YooFree">
+        GitHub
+      </a>
+    </div>
+  </div>
+</header>
+
 <header class="hero small">
   <a href="/" aria-label="Voltar ao início"><img src="assets/icon.svg" alt="Ícone do YooFree"></a>
   <h1>Instalar no iPhone</h1>
@@ -22,6 +58,14 @@
 <div class="wrap">
   <div class="doc">
     <p class="updated">YooFree iOS 0.1.0 (beta) · iOS 15+ · atualizado em 21 de dezembro de 2026</p>
+
+    <nav class="toc" aria-label="Nesta página">
+      <a href="#sidestore">SideStore</a>
+      <a href="#livecontainer">LiveContainer</a>
+      <a href="#feather">Feather</a>
+      <a href="#impactor">Impactor</a>
+      <a href="#problemas">Problemas comuns</a>
+    </nav>
 
     <p class="lead">O YooFree no iOS é distribuído como um <strong>IPA sem assinatura</strong> (<em>unsigned</em>): o app é FOSS e não paga a conta de desenvolvedor da Apple (US$ 99/ano). Por isso o arquivo não instala sozinho — você assina e instala com uma ferramenta open source no aparelho (<strong>SideStore</strong> ou <strong>Feather</strong>), pelo computador (<strong>Impactor</strong>), ou roda dentro de um container (<strong>LiveContainer</strong>). Nenhuma delas é do YooFree; todas são de terceiros e têm seus próprios tutoriais.</p>
 
@@ -130,7 +174,7 @@
       <li><strong>LiveContainer / Impactor:</strong> baixe o IPA novo e importe/instale por cima. O bundle é sempre <code>br.yoofree.app</code>, então os dados e configurações são mantidos.</li>
     </ul>
 
-    <h2>Problemas comuns</h2>
+    <h2 id="problemas">Problemas comuns</h2>
     <ul>
       <li><strong>Não instala ou fecha ao abrir:</strong> confirme o Modo Desenvolvedor ativo, o certificado confiado em VPN e Gerenciamento de Dispositivos e, no SideStore, o LocalDevVPN conectado.</li>
       <li><strong>“A câmera exige senha RTSP (Digest)”:</strong> preencha o campo de senha (usuário <code>admin</code>) e conecte de novo. A senha não é salva.</li>
@@ -162,5 +206,6 @@
   <p>Contato: <a href="mailto:wenningtondiasx25@gmail.com">wenningtondiasx25@gmail.com</a></p>
 </footer>
 
+<script src="assets/nav.js" defer></script>
 </body>
 </html>

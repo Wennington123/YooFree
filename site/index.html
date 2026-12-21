@@ -116,6 +116,7 @@
         <li><a href="#baixar">Baixar</a></li>
         <li><a href="ios.html">Instalar no iPhone</a></li>
         <li><a href="#apoiar">Apoiar</a></li>
+        <li class="menu-only"><a href="https://github.com/Wennington123/YooFree">GitHub</a></li>
       </ul>
     </nav>
     <div class="head-actions">
@@ -387,8 +388,6 @@
         <div class="dl-col" id="baixar-ios">
           <h3>iOS</h3>
           <p class="meta">15.0+ · 0.1.0 beta · IPA sem assinatura</p>
-          <pre><code><span class="c"># IPA unsigned (SideStore, Feather, Impactor, LiveContainer)</span>
-curl -fLO https://github.com/Wennington123/YooFree/releases/download/ios-latest/YooFree-unsigned.ipa</code></pre>
           <div class="cta" style="margin-top:14px">
             <a class="btn primary" href="https://github.com/Wennington123/YooFree/releases/download/ios-latest/YooFree-unsigned.ipa">
               <svg aria-hidden="true"><use href="#i-download"/></svg> Baixar IPA
@@ -441,10 +440,6 @@ curl -fLO https://github.com/Wennington123/YooFree/releases/download/ios-latest/
         <div class="dl-col" id="baixar-linux">
           <h3>Linux</h3>
           <p class="meta">x86_64 · AppImage 0.3.2</p>
-          <pre><code><span class="c"># baixar e rodar (sem root)</span>
-curl -fLO https://github.com/Wennington123/YooFree/releases/download/desktop-latest/YooFree-x86_64.AppImage
-chmod +x YooFree-x86_64.AppImage
-./YooFree-x86_64.AppImage</code></pre>
           <div class="cta" style="margin-top:14px">
             <a class="btn primary" href="https://github.com/Wennington123/YooFree/releases/download/desktop-latest/YooFree-x86_64.AppImage">
               <svg aria-hidden="true"><use href="#i-download"/></svg> AppImage
@@ -453,17 +448,15 @@ chmod +x YooFree-x86_64.AppImage
               tar.gz + install.sh
             </a>
           </div>
-          <p class="req">Ubuntu 22.04+, Debian 12+, Fedora 36+, Arch e openSUSE. Sem FUSE?
-            use <code>--appimage-extract-and-run</code>. Câmera com senha: campo na janela,
+          <p class="req">Ubuntu 22.04+, Debian 12+, Fedora 36+, Arch e openSUSE. O AppImage roda
+            com <code>chmod +x</code> e execução direta, sem root. Sem FUSE? use
+            <code>--appimage-extract-and-run</code>. Câmera com senha: campo na janela,
             <code>--password</code> ou <code>YOOFREE_RTSP_PASSWORD</code>.</p>
         </div>
 
         <div class="dl-col" id="baixar-macos">
           <h3>macOS</h3>
           <p class="meta">arm64 e Intel · DMG 0.3.2</p>
-          <pre><code><span class="c"># Apple Silicon (M1 pra cima)</span>
-curl -fLO https://github.com/Wennington123/YooFree/releases/download/desktop-latest/YooFree-arm64.dmg
-open YooFree-arm64.dmg        <span class="c"># arraste para Aplicativos</span></code></pre>
           <div class="cta" style="margin-top:14px">
             <a class="btn primary" href="https://github.com/Wennington123/YooFree/releases/download/desktop-latest/YooFree-arm64.dmg">
               <svg aria-hidden="true"><use href="#i-download"/></svg> DMG arm64
@@ -481,8 +474,6 @@ open YooFree-arm64.dmg        <span class="c"># arraste para Aplicativos</span><
         <div class="dl-col" id="baixar-windows">
           <h3>Windows</h3>
           <p class="meta">x64 e ARM64 · instalador .exe ou portátil .zip · 0.3.2</p>
-          <pre><code><span class="c"># instalador x64 (Intel/AMD)</span>
-curl -fLO https://github.com/Wennington123/YooFree/releases/download/desktop-latest/YooFree-Setup-x64.exe</code></pre>
           <div class="cta" style="margin-top:14px">
             <a class="btn primary" href="https://github.com/Wennington123/YooFree/releases/download/desktop-latest/YooFree-Setup-x64.exe">
               <svg aria-hidden="true"><use href="#i-download"/></svg> Instalador x64
