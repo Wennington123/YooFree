@@ -161,8 +161,9 @@ final class LanScanner {
 
         let request = "OPTIONS rtsp://\(host):\(port)/ RTSP/1.0\r\nCSeq: 1\r\nUser-Agent: YooFree\r\n\r\n"
         let requestData = Array(request.utf8)
+        let requestCount = requestData.count
         let sent = requestData.withUnsafeBytes { raw in
-            Darwin.send(s, raw.baseAddress, requestData.count, 0)
+            Darwin.send(s, raw.baseAddress, requestCount, 0)
         }
         if sent <= 0 { return false }
 

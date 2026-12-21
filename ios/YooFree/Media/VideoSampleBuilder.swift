@@ -111,12 +111,14 @@ final class VideoSampleBuilder {
 
     static func makeAVCFormat(sps: Data, pps: Data) -> CMFormatDescription? {
         var fmt: CMFormatDescription?
+        let spsCount = sps.count
+        let ppsCount = pps.count
         let status: OSStatus = sps.withUnsafeBytes { spsRaw in
             pps.withUnsafeBytes { ppsRaw in
                 guard let spsPtr = spsRaw.bindMemory(to: UInt8.self).baseAddress,
                       let ppsPtr = ppsRaw.bindMemory(to: UInt8.self).baseAddress else { return -1 }
                 var pointers: [UnsafePointer<UInt8>] = [spsPtr, ppsPtr]
-                var sizes: [Int] = [sps.count, pps.count]
+                var sizes: [Int] = [spsCount, ppsCount]
                 return CMVideoFormatDescriptionCreateFromH264ParameterSets(
                     allocator: kCFAllocatorDefault,
                     parameterSetCount: 2,
@@ -132,6 +134,9 @@ final class VideoSampleBuilder {
 
     static func makeHEVCFormat(vps: Data, sps: Data, pps: Data) -> CMFormatDescription? {
         var fmt: CMFormatDescription?
+        let vpsCount = vps.count
+        let spsCount = sps.count
+        let ppsCount = pps.count
         let status: OSStatus = vps.withUnsafeBytes { vpsRaw in
             sps.withUnsafeBytes { spsRaw in
                 pps.withUnsafeBytes { ppsRaw in
@@ -139,7 +144,7 @@ final class VideoSampleBuilder {
                           let spsPtr = spsRaw.bindMemory(to: UInt8.self).baseAddress,
                           let ppsPtr = ppsRaw.bindMemory(to: UInt8.self).baseAddress else { return -1 }
                     var pointers: [UnsafePointer<UInt8>] = [vpsPtr, spsPtr, ppsPtr]
-                    var sizes: [Int] = [vps.count, sps.count, pps.count]
+                    var sizes: [Int] = [vpsCount, spsCount, ppsCount]
                     return CMVideoFormatDescriptionCreateFromHEVCParameterSets(
                         allocator: kCFAllocatorDefault,
                         parameterSetCount: 3,
@@ -167,16 +172,17 @@ final class VideoSampleBuilder {
             data.append(nal)
         }
         if data.isEmpty { return nil }
+        let dataCount = data.count
 
         var blockBuffer: CMBlockBuffer?
         let blockStatus = CMBlockBufferCreateWithMemoryBlock(
             allocator: kCFAllocatorDefault,
             memoryBlock: nil,
-            blockLength: data.count,
+            blockLength: dataCount,
             blockAllocator: kCFAllocatorDefault,
             customBlockSource: nil,
             offsetToData: 0,
-            dataLength: data.count,
+            dataLength: dataCount,
             flags: 0,
             blockBufferOut: &blockBuffer
         )
@@ -188,7 +194,7 @@ final class VideoSampleBuilder {
                 with: base,
                 blockBuffer: block,
                 offsetIntoDestination: 0,
-                dataLength: data.count
+                dataLength: dataCount
             )
         }
         guard copyStatus == kCMBlockBufferNoErr else { return nil }
@@ -199,7 +205,7 @@ final class VideoSampleBuilder {
             presentationTimeStamp: CMTime(value: ptsUs, timescale: 1_000_000),
             decodeTimeStamp: .invalid
         )
-        var sampleSize = data.count
+        var sampleSize = dataCount
         let createStatus = CMSampleBufferCreateReady(
             allocator: kCFAllocatorDefault,
             dataBuffer: block,

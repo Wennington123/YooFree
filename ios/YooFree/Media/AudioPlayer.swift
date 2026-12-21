@@ -88,9 +88,10 @@ final class AudioPlayer {
         guard let buffer = AVAudioPCMBuffer(pcmFormat: format, frameCapacity: frameCount) else { return }
         buffer.frameLength = frameCount
         if let channel = buffer.int16ChannelData?[0] {
+            let count = samples.count
             samples.withUnsafeBufferPointer { src in
                 if let base = src.baseAddress {
-                    channel.update(from: base, count: samples.count)
+                    channel.update(from: base, count: count)
                 }
             }
         } else if let channel = buffer.floatChannelData?[0] {

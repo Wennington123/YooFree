@@ -851,10 +851,10 @@ final class RtspClient {
     private func writeAll(_ data: Data) throws {
         let s = currentFd()
         if s < 0 { throw RtspError.socket("socket closed") }
+        let total = data.count
         try data.withUnsafeBytes { raw in
             guard let base = raw.baseAddress else { return }
             var sent = 0
-            let total = data.count
             while sent < total {
                 let n = Darwin.send(s, base.advanced(by: sent), total - sent, 0)
                 if n <= 0 {
@@ -930,9 +930,10 @@ final class RtspClient {
                 lockCodec(next, guessed: false, source: "reversao")
             }
 
+            let chunkSize = chunk.count
             let n = chunk.withUnsafeMutableBytes { raw -> Int in
                 guard let base = raw.baseAddress else { return -1 }
-                return recv(s, base, chunk.count, 0)
+                return recv(s, base, chunkSize, 0)
             }
             if n < 0 {
                 if errno == EAGAIN || errno == EWOULDBLOCK || errno == EINTR { continue }
