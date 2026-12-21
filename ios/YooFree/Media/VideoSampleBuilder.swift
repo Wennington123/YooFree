@@ -214,7 +214,7 @@ final class VideoSampleBuilder {
         guard createStatus == noErr, let sample = sampleBuffer else { return nil }
         CMSetAttachment(
             sample,
-            key: kCMSampleBufferAttachmentKey_DisplayImmediately,
+            key: kCMSampleAttachmentKey_DisplayImmediately,
             value: kCFBooleanTrue,
             attachmentMode: kCMAttachmentMode_ShouldPropagate
         )

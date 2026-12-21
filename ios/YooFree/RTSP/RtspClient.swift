@@ -336,7 +336,7 @@ final class RtspClient {
             dropSocket()
             try connect()
             do {
-                let (code, sdp) = try describe()
+                let (code, sdp) = try describe(baseUrl)
                 YooLog.shared.add("INFO", "RTSP", "DESCRIBE -> \(code)")
                 if code == 200 && !sdp.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
                     let info = applySdp(sdp, base: baseUrl)
