@@ -242,6 +242,10 @@ def list_day(session, day, channel=0, check_storage=True):
 # ------------------------------------------------------- formato de quadro
 
 
+G711A = "g711a"
+DEFAULT_AUDIO_RATE = 8000
+
+
 class VideoFrame:
     __slots__ = ("codec", "nals", "key", "fps")
 
@@ -250,6 +254,15 @@ class VideoFrame:
         self.nals = nals
         self.key = key
         self.fps = fps
+
+
+class AudioFrame:
+    __slots__ = ("codec", "payload", "sample_rate_hz")
+
+    def __init__(self, codec, payload, sample_rate_hz):
+        self.codec = codec
+        self.payload = payload
+        self.sample_rate_hz = sample_rate_hz
 
 
 def split_annexb(data):
@@ -272,16 +285,21 @@ class FrameParser:
     """Remonta quadros Sofia de um fluxo continuo (quadro cruza pacotes)."""
 
     _HDR = {0xFC: 16, 0xFE: 16, 0xFD: 8, 0xFA: 8, 0xF9: 8}
+    # so os valores vistos em camera real; outro codec e descartado
+    _AUDIO_CODECS = {0x0E: G711A}
+    _AUDIO_RATES = {0x02: 8000}
     MAX_BUFFER = MAX_FRAME + 64
 
-    def __init__(self):
+    def __init__(self, audio=False):
         self._buf = bytearray()
+        self._audio = audio
         self.codec = None
         self.fps = 25
         self.unsupported_codec = False
 
     def feed(self, data):
-        """Devolve a lista de VideoFrame completos (audio/info descartados)."""
+        """Quadros completos, na ordem do fluxo: VideoFrame e, com audio=True,
+        tambem AudioFrame. Info e codec de audio desconhecido sao descartados."""
         self._buf += data
         out = []
         while True:
@@ -339,6 +357,11 @@ class FrameParser:
             if self.codec is None:
                 return False  # P antes do primeiro I: sem referencia
             key = False
+        elif kind == 0xFA and self._audio:
+            codec = self._AUDIO_CODECS.get(head[4])
+            if codec is None or not payload:
+                return False
+            return AudioFrame(codec, payload, self._AUDIO_RATES.get(head[5], DEFAULT_AUDIO_RATE))
         else:
             return False
         nals = split_annexb(payload)

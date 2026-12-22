@@ -240,7 +240,7 @@ Escolha a arquitetura em **Configurações → Sistema → Sobre → Tipo de sis
 | **Mover o enquadramento** | Arraste com dois dedos depois do zoom |
 | **Girar** | Botão de girar (90° por toque) |
 | **Gravar** | Botão de gravar — para salvar, toque de novo |
-| **Som** | Botão de volume (Android) |
+| **Som** | Botão de volume (Android); no computador, só câmeras XMEye/iCSee: toca a câmera ampliada, e o botão de som (ou `M`) silencia ou ouve a selecionada na grade |
 | **Tela cheia** | Deite o celular: o vídeo ocupa a tela toda e o HUD (controles) **some em 5 segundos** — um toque mostra ou esconde |
 | **Tema e idioma** | *Configurações* (engrenagem) → tema; idioma por app em *Configurações do Android → Apps → YooFree → Idioma* |
 
