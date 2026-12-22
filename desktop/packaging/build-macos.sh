@@ -96,6 +96,7 @@ EOF
 EXTRA=()
 if [ -n "$AV_LIBS" ]; then EXTRA=(--add-binary "$AV_LIBS/*:av.libs"); fi
 
+# PyAV novo nao importa numpy no topo, entao o PyInstaller nao o detecta
 "$PY" -m PyInstaller --noconfirm --clean --onedir --windowed \
   --name YooFree \
   --osx-bundle-identifier "$BUNDLE_ID" \
@@ -103,6 +104,7 @@ if [ -n "$AV_LIBS" ]; then EXTRA=(--add-binary "$AV_LIBS/*:av.libs"); fi
   --distpath "$DIST" --workpath "$BUILD/work" --specpath "$BUILD" \
   --collect-submodules yoofree --collect-data yoofree \
   --collect-binaries av --collect-data av \
+  --hidden-import numpy \
   --collect-submodules keyring --copy-metadata keyring \
   ${EXTRA[@]+"${EXTRA[@]}"} \
   --exclude-module tkinter --exclude-module gi \
