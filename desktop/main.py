@@ -10,6 +10,7 @@ Uso:
 
 import argparse
 import os
+import sys
 
 from yoofree.ui import run
 
@@ -31,10 +32,29 @@ def selftest() -> int:
     print(f"PyAV {av.__version__} (libavcodec {codecs.get('libavcodec', '?')})")
     decoder = av.CodecContext.create("hevc", "r")
     print(f"decoder HEVC: {decoder.codec.name}")
+    print(f"audio: {audio_status()}")
     from yoofree import vault  # noqa: PLC0415  (so consulta o backend, nao le senha)
 
     print(f"cofre de senhas: {'disponivel' if vault.available() else 'indisponivel'}")
     return 0
+
+
+def audio_status():
+    """Sem placa de som e normal no CI. Sem QtMultimedia, so o macOS reprova:
+    no Linux ele depende da libpulse do sistema."""
+    from yoofree import audio  # noqa: PLC0415
+
+    try:
+        outputs = audio.import_multimedia().QMediaDevices.audioOutputs()
+        opened = audio.open_sink(8000)
+    except (ImportError, OSError) as e:
+        if sys.platform == "darwin":
+            raise
+        return f"indisponivel ({e})"
+    if opened is None:
+        return f"{len(outputs)} saida(s), nenhuma abriu"
+    opened[0].stop()
+    return f"{len(outputs)} saida(s), QAudioSink abriu"
 
 
 def main():
