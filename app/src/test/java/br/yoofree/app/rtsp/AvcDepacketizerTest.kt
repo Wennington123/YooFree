@@ -133,4 +133,41 @@ class AvcDepacketizerTest {
         assertEquals(3033L, novo!!.rtpTimestamp)
         assertEquals(listOf(byteArrayOf(0x65, 0x0B).toList()), novo.nals.map { it.toList() })
     }
+
+    // ------------------------------------------------- issue #63 (NALs colados)
+
+    @Test
+    fun `fu-a com sps pps idr colados separa os nals e vira keyframe`() {
+        val start = byteArrayOf(0, 0, 0, 1)
+        val spsPayload = byteArrayOf(0x64, 0x00, 0x32, 0xAD.toByte(), 0xE0.toByte(), 0x50)
+        val pps = byteArrayOf(0x28, 0xEE.toByte(), 0x3C, 0xB0.toByte())
+        val idr = byteArrayOf(0x25, 0xB8.toByte(), 0x20, 0x01)
+        val colados = spsPayload + start + pps + start + idr
+
+        // Dois fragmentos como na camera real: o start leva o comeco, o end o resto.
+        assertNull(rtp(fuPayload(start = true, end = false, nri = 1, type = 7, data = colados.copyOfRange(0, 10)), false))
+        val au = rtp(fuPayload(start = false, end = true, nri = 1, type = 7, data = colados.copyOfRange(10, colados.size)), true)!!
+
+        assertEquals(3, au.nals.size)
+        assertEquals(listOf(7, 8, 5), au.nals.map { it[0].toInt() and 0x1F })
+        assertEquals((byteArrayOf(0x27) + spsPayload).toList(), au.nals[0].toList())
+        assertEquals(pps.toList(), au.nals[1].toList())
+        assertEquals(idr.toList(), au.nals[2].toList())
+    }
+
+    @Test
+    fun `nal unico colado separa sps pps idr`() {
+        val start = byteArrayOf(0, 0, 0, 1)
+        val colados = byteArrayOf(0x27, 0x64, 0x00, 0x32) + start + byteArrayOf(0x28, 0xEE.toByte()) +
+            start + byteArrayOf(0x25, 0xB8.toByte())
+        val au = rtp(colados, marker = true)
+        assertEquals(listOf(7, 8, 5), au!!.nals.map { it[0].toInt() and 0x1F })
+    }
+
+    @Test
+    fun `emulation prevention nao e confundida com start code`() {
+        val nal = byteArrayOf(0x65, 0x00, 0x00, 0x03, 0x01, 0xAA.toByte())
+        val au = rtp(nal, marker = true)
+        assertEquals(listOf(nal.toList()), au!!.nals.map { it.toList() })
+    }
 }
