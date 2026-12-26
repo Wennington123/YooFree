@@ -59,6 +59,7 @@ from PySide6.QtWidgets import (
 
 from . import vault
 from . import __version__, update
+from .audio import AudioPlayer, alaw_to_pcm16
 from .cameras import Camera, CameraStore, load_view, save_view
 from .hevc import HevcDepacketizer
 from .muxer import Mp4Muxer
@@ -439,6 +440,7 @@ class CameraSession(QObject):
     frameAvailable = Signal()
     message = Signal(str)
     _codecKnown = Signal(int, str)
+    _audioReady = Signal(int, object, int)  # (geracao, PCM, taxa)
 
     def __init__(self, name, parent=None):
         super().__init__(parent)
@@ -450,6 +452,9 @@ class CameraSession(QObject):
         self.player.frameReady.connect(self._on_decoded, Qt.DirectConnection)
         self.player.error.connect(self.message)
         self._codecKnown.connect(self._on_codec)
+        self.audible = False    # decidido pela janela; vale tambem apos reconectar
+        self.audio = AudioPlayer(self)
+        self._audioReady.connect(self._play_audio, Qt.QueuedConnection)
         self.client = None
         self.onvif = None
         self.worker = None
@@ -482,6 +487,8 @@ class CameraSession(QObject):
             on_codec=lambda codec, g=gen: self._codecKnown.emit(g, codec),
         )
         if profile == PROFILE_DVRIP:
+            callbacks["on_audio_frame"] = (
+                lambda payload, rate, g=gen: self._on_audio(g, payload, rate))
             self.client = DvripLiveClient(
                 host, port=port, stream=path or MAIN, password=password, user=user,
                 allow_empty=allow_empty, name=self.name, channel=channel, **callbacks,
@@ -518,6 +525,7 @@ class CameraSession(QObject):
             self.worker.stop()
             self.worker = None
         self.player.stop()  # depois do join do worker: nada mais faz push
+        self.audio.stop()
         self.codec = None
 
     def join(self, deadline):
@@ -613,6 +621,23 @@ class CameraSession(QObject):
                 return
             self._need_key = False
         worker.put(HevcDepacketizer.annexb(coded), pts, keyframe)
+
+    def set_audible(self, on):
+        if on == self.audible:
+            return
+        self.audible = on
+        if not on:
+            self.audio.stop()
+
+    def _on_audio(self, gen, payload, sample_rate):
+        # thread do cliente
+        if gen == self._gen and self.audible:
+            self._audioReady.emit(gen, alaw_to_pcm16(payload), sample_rate)
+
+    def _play_audio(self, gen, pcm, sample_rate):
+        # confere de novo: o que ja estava na fila nao pode reabrir a saida
+        if gen == self._gen and self.audible:
+            self.audio.feed(pcm, sample_rate)
 
     def _on_decoded(self, img):
         # thread do decoder: guarda so o ultimo; um aviso pendente por vez
@@ -1060,6 +1085,7 @@ class MainWindow(QWidget):
         self.page = 0
         self.selected = None
         self.expanded = None
+        self.listening = None  # camera que o usuario mandou tocar na grade
 
         self.sidebar = QFrame()
         self.sidebar.setObjectName("bar")
@@ -1195,6 +1221,8 @@ class MainWindow(QWidget):
         self.btn_sd = self._tool("sd", "Gravações do cartão SD", self._open_records)
         tools.addWidget(self.btn_ptz)
         tools.addWidget(self.btn_sd)
+        self.btn_sound = self._tool("sound_off", "Ouvir (M)", self._toggle_sound)
+        tools.addWidget(self.btn_sound)
         tools.addStretch(1)
         self.pager = QWidget()
         pages = QHBoxLayout(self.pager)
@@ -1254,6 +1282,7 @@ class MainWindow(QWidget):
         QShortcut(QKeySequence(Qt.Key_Escape), self, activated=self._escape)
         QShortcut(QKeySequence("F"), self, activated=self._toggle_fullscreen)
         QShortcut(QKeySequence("I"), self, activated=self._toggle_info)
+        QShortcut(QKeySequence("M"), self, activated=self._toggle_sound)
         self._resize_timer = QTimer(self)
         self._resize_timer.setSingleShot(True)
         self._resize_timer.setInterval(800)
@@ -1850,6 +1879,7 @@ class MainWindow(QWidget):
             button.setChecked(self.expanded is None and value == self.layout_n)
         self.pager.setVisible(self.expanded is None and self._page_count() > 1)
         self.page_label.setText(f"{self.page + 1}/{self._page_count()}")
+        self._update_audio()
         self._update_streams()
 
     def resizeEvent(self, event):  # noqa: N802
@@ -1889,14 +1919,30 @@ class MainWindow(QWidget):
             return True
         return tile.raw_path in (None, sub)
 
+    def _alone(self, tile):
+        return self.expanded is tile or (
+            self.expanded is None and self._per_page() == 1 and tile in self._visible_tiles()
+        )
+
+    def _update_audio(self):
+        """No maximo uma camera toca: a que o usuario escolheu no botao de som."""
+        visible = self._visible_tiles()
+        for tile in self.tiles:
+            tile.session.set_audible(tile is self.listening and tile in visible)
+        self._refresh_sound()
+
+    def _toggle_sound(self):
+        tile = self.selected
+        if tile is None or tile.cam.profile != PROFILE_DVRIP:
+            return
+        self.listening = None if self.listening is tile else tile
+        self._update_audio()
+
     def _wanted_path(self, tile):
         """Caminho que a camera deve usar agora (substream so na grade).
 
         No tipo dvrip e o nome do stream: "Main" ou "Extra1"."""
-        alone = self.expanded is tile or (
-            self.expanded is None and self._per_page() == 1 and tile in self._visible_tiles()
-        )
-        reduced = (not alone and len(self.tiles) > 1
+        reduced = (not self._alone(tile) and len(self.tiles) > 1
                    and tile.cam.substream and not tile.sub_failed
                    and self.quality != "quality"
                    and (self.quality == "perf" or self._small_tile(tile)))
@@ -2177,7 +2223,15 @@ class MainWindow(QWidget):
         self.btn_ptz.setVisible(xm)
         self.btn_sd.setVisible(xm)
         self.btn_sd.setEnabled(xm and tile.kind == LIVE)
+        self._refresh_sound()
         self._refresh_ptz()
+
+    def _refresh_sound(self):
+        tile = self.selected
+        audible = tile is not None and tile.session.audible
+        self.btn_sound.setVisible(tile is not None and tile.cam.profile == PROFILE_DVRIP)
+        self._set_tool(self.btn_sound, "sound" if audible else "sound_off",
+                       "Silenciar (M)" if audible else "Ouvir (M)")
 
     def _refresh_alert(self):
         tile = self.selected
@@ -2200,6 +2254,8 @@ class MainWindow(QWidget):
         menu.addAction("Editar…", self._edit_selected)
         menu.addAction("Voltar à grade" if self.expanded is tile else "Ampliar",
                        lambda: self._toggle_expand(tile))
+        if tile.cam.profile == PROFILE_DVRIP:
+            menu.addAction("Silenciar" if tile.session.audible else "Ouvir", self._toggle_sound)
         if tile.cam.profile == PROFILE_DVRIP and not tile.adhoc:
             if tile.cam.split in ("top", "bottom"):
                 menu.addAction("Juntar as duas imagens", lambda: self._join(tile))
@@ -2323,6 +2379,8 @@ class MainWindow(QWidget):
         self._deleted.append(tile.session)  # threads ainda podem estar saindo
         if self.expanded is tile:
             self.expanded = None
+        if self.listening is tile:
+            self.listening = None
         if self.selected is tile:
             self.selected = None
             if self.tiles:
