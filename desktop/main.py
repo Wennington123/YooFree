@@ -21,6 +21,7 @@ def selftest() -> int:
     publicar o APK/.dmg. Nao abre janela nem toca na camera.
     """
     import av
+    import numpy  # noqa: F401  (PyAV so importa ao converter quadro)
     from PySide6 import QtCore
     from PySide6.QtGui import QGuiApplication
 
