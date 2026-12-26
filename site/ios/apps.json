@@ -1,0 +1,36 @@
+{
+  "name": "YooFree",
+  "identifier": "br.yoofree.app.source",
+  "subtitle": "Câmeras Yoosee/GW, O-KAM e RTSP na sua rede local",
+  "description": "Cliente aberto e sem anúncios para câmeras Yoosee/GW (Gwell), O-KAM/VeePai (QC12) e câmeras RTSP/ONVIF. Fala direto com a câmera na rede local: sem nuvem, sem conta e sem telemetria.",
+  "iconURL": "https://raw.githubusercontent.com/Wennington123/YooFree/main/fastlane/metadata/android/en-US/images/icon.png",
+  "website": "https://yoofree.qd.je",
+  "tintColor": "#7C6CF0",
+  "featuredApps": [
+    "br.yoofree.app"
+  ],
+  "apps": [
+    {
+      "name": "YooFree",
+      "bundleIdentifier": "br.yoofree.app",
+      "developerName": "Wennington123",
+      "subtitle": "Câmeras Yoosee/GW, O-KAM e RTSP na sua rede local",
+      "localizedDescription": "Cliente aberto e sem anúncios para câmeras Yoosee/GW (Gwell), O-KAM/VeePai (QC12) e câmeras RTSP/ONVIF. Fala direto com a câmera na rede local: sem nuvem, sem conta e sem telemetria.",
+      "iconURL": "https://raw.githubusercontent.com/Wennington123/YooFree/main/fastlane/metadata/android/en-US/images/icon.png",
+      "tintColor": "#7C6CF0",
+      "category": "utilities",
+      "versions": [
+        {
+          "version": "0.1.0",
+          "date": "2026-12-21T16:40:24Z",
+          "localizedDescription": "YooFree iOS 0.1.0 (IPA unsigned; assine com SideStore, Feather ou Impactor, ou rode dentro do LiveContainer).",
+          "downloadURL": "https://github.com/Wennington123/YooFree/releases/download/ios-v0.1.0/YooFree-0.1.0.ipa",
+          "size": 408251,
+          "minOSVersion": "15.0",
+          "sha256": "823082984d7be9a5f3494312fe6a90124c7266eaa21fdf93dfd08b6b5b4cf011"
+        }
+      ]
+    }
+  ],
+  "news": []
+}

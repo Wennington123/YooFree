@@ -57,7 +57,7 @@ class AvcDepacketizer : VideoDepacketizer {
         auTs = ts
 
         when {
-            type in 1..23 -> au.add(payload.copyOf(length))
+            type in 1..23 -> au.addAll(splitNals(payload.copyOf(length)))
 
             type == 24 -> { // STAP-A: [size16][NAL]...
                 var i = 1
@@ -86,10 +86,46 @@ class AvcDepacketizer : VideoDepacketizer {
                     fu.write(payload, dataOffset, length - dataOffset)
                 }
                 if (end && fu.size() > 0) {
-                    au.add(fu.toByteArray())
+                    au.addAll(splitNals(fu.toByteArray()))
                     fu.reset()
                 }
             }
         }
+    }
+
+    /**
+     * Separa NALs colados com start code Annex-B dentro de um unico NAL RTP
+     * (issue #63: camera manda SPS+PPS+IDR num FU-A so). Um NAL valido nao
+     * contem 00 00 01 (emulation prevention), entao o split e seguro.
+     */
+    private fun splitNals(data: ByteArray): List<ByteArray> {
+        var hasStart = false
+        var i = 0
+        while (i + 2 < data.size) {
+            if (data[i].toInt() == 0 && data[i + 1].toInt() == 0 && data[i + 2].toInt() == 1) {
+                hasStart = true
+                break
+            }
+            i++
+        }
+        if (!hasStart) return listOf(data)
+
+        val out = ArrayList<ByteArray>(3)
+        var start = 0
+        i = 0
+        while (i + 2 < data.size) {
+            if (data[i].toInt() == 0 && data[i + 1].toInt() == 0 && data[i + 2].toInt() == 1) {
+                // zeros antes do 00 00 01 fazem parte do start code, nao do NAL
+                var end = i
+                while (end > start && data[end - 1].toInt() == 0) end--
+                if (end > start) out.add(data.copyOfRange(start, end))
+                i += 3
+                start = i
+            } else {
+                i++
+            }
+        }
+        if (data.size > start) out.add(data.copyOfRange(start, data.size))
+        return out
     }
 }

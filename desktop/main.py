@@ -10,6 +10,7 @@ Uso:
 
 import argparse
 import os
+import sys
 
 from yoofree.ui import run
 
@@ -21,6 +22,7 @@ def selftest() -> int:
     publicar o APK/.dmg. Nao abre janela nem toca na camera.
     """
     import av
+    import numpy  # noqa: F401  (PyAV so importa ao converter quadro)
     from PySide6 import QtCore
     from PySide6.QtGui import QGuiApplication
 
@@ -31,10 +33,29 @@ def selftest() -> int:
     print(f"PyAV {av.__version__} (libavcodec {codecs.get('libavcodec', '?')})")
     decoder = av.CodecContext.create("hevc", "r")
     print(f"decoder HEVC: {decoder.codec.name}")
+    print(f"audio: {audio_status()}")
     from yoofree import vault  # noqa: PLC0415  (so consulta o backend, nao le senha)
 
     print(f"cofre de senhas: {'disponivel' if vault.available() else 'indisponivel'}")
     return 0
+
+
+def audio_status():
+    """Sem placa de som e normal no CI. Sem QtMultimedia, macOS e Windows
+    reprovam: no Linux ele depende da libpulse do sistema."""
+    from yoofree import audio  # noqa: PLC0415
+
+    try:
+        outputs = audio.import_multimedia().QMediaDevices.audioOutputs()
+        opened = audio.open_sink(8000)
+    except (ImportError, OSError) as e:
+        if sys.platform in ("darwin", "win32"):
+            raise
+        return f"indisponivel ({e})"
+    if opened is None:
+        return f"{len(outputs)} saida(s), nenhuma abriu"
+    opened[0].stop()
+    return f"{len(outputs)} saida(s), QAudioSink abriu"
 
 
 def main():

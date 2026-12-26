@@ -42,6 +42,7 @@ if [ -n "$AV_LIBS" ]; then EXTRA+=(--add-binary "$AV_LIBS/*:av.libs"); fi
   --distpath "$BUILD/dist" --workpath "$BUILD/work" --specpath "$BUILD" \
   --collect-submodules yoofree --collect-data yoofree \
   --collect-binaries av --collect-data av \
+  --hidden-import numpy \
   --collect-submodules keyring --copy-metadata keyring \
   "${EXTRA[@]}" \
   --exclude-module tkinter \

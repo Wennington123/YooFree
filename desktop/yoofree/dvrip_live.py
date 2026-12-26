@@ -61,7 +61,7 @@ from .dvrip import (
     reply_ret,
     ret_text,
 )
-from .dvrip_records import MAX_MEDIA_PACKET, FrameParser
+from .dvrip_records import MAX_MEDIA_PACKET, AudioFrame, FrameParser
 from .h264 import H264Depacketizer
 from .hevc import HevcDepacketizer
 from .rtsp import AUTH_FAILED, CONNECTING, FATAL, LIVE, NEED_PASSWORD, RECONNECTING
@@ -145,7 +145,7 @@ class DvripLiveClient:
 
     def __init__(self, host, port=DEFAULT_PORT, stream=MAIN, password="", user="admin",
                  allow_empty=False, on_access_unit=None, on_state=None, on_codec=None,
-                 name="", channel=0):
+                 name="", channel=0, on_audio_frame=None):
         self.host = str(host)
         self.port = int(port or DEFAULT_PORT)
         self.stream = stream if stream in STREAMS else MAIN
@@ -156,6 +156,8 @@ class DvripLiveClient:
         self.on_access_unit = on_access_unit or (lambda nals, pts_us: None)
         self.on_state = on_state or (lambda kind, msg: None)
         self.on_codec = on_codec or (lambda codec: None)
+        # (payload G.711 A-law, taxa em Hz), na thread deste cliente
+        self.on_audio_frame = on_audio_frame or (lambda payload, sample_rate: None)
         self.codec = None
         self.state = None
         self._password = password or ""
@@ -413,7 +415,7 @@ class DvripLiveClient:
         main_mode = self._mode == MODE_MAIN
         self._sock.settimeout(1.0)
         reader = self._reader
-        parser = FrameParser()
+        parser = FrameParser(audio=True)
         last_au = last_ka = time.monotonic()
         ka_period = max(3, sess.alive_interval * 3 // 4)
         while self._running:
@@ -440,6 +442,11 @@ class DvripLiveClient:
             for frame in parser.feed(data):
                 if not self._running:
                     return
+                if isinstance(frame, AudioFrame):
+                    # nao conta em last_au: so audio ainda e video parado
+                    if self._live:
+                        self.on_audio_frame(frame.payload, frame.sample_rate_hz)
+                    continue
                 self._deliver(frame)
                 last_au = time.monotonic()
             if parser.unsupported_codec and self.codec is None:

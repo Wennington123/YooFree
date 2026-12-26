@@ -17,3 +17,10 @@ dist/
 __pycache__/
 *.pyc
 desktop/YooFree.spec
+# iOS: o .xcodeproj e gerado pelo XcodeGen (veja ios/README.md)
+ios/*.xcodeproj/
+ios/build/
+ios/DerivedData/
+*.ipa
+*.xcuserstate
+xcuserdata/

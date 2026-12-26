@@ -5,10 +5,20 @@ O shields /github/downloads/total soma os assets que existem AGORA. Como o
 alias android-latest recria o APK com --clobber, o contador do asset zera e o
 total cai. Aqui mantemos, por asset, o maior valor ja visto e acumulamos em
 `lost` o que foi apagado/reiniciado, entao o total so cresce.
+
+O badge publica o total arredondado para baixo em degraus de 1k (1k+, 2k+...)
+para nao fingir precisao: o contador nao inclui F-Droid e outras lojas, e o
+numero exato so mudaria o badge (e geraria commit) a cada download.
 """
 import json
 import os
 import subprocess
+
+
+def badge_message(total: int) -> str:
+    if total < 1000:
+        return str(total)
+    return f"{total // 1000}k+"
 
 STATE = ".github/downloads-state.json"
 BADGE = ".github/downloads.json"
@@ -59,10 +69,18 @@ with open(STATE, "w") as f:
 
 with open(BADGE, "w") as f:
     json.dump(
-        {"schemaVersion": 1, "label": "downloads", "message": str(total), "color": "green"},
+        {
+            "schemaVersion": 1,
+            "label": "downloads GitHub",
+            "message": badge_message(total),
+            "color": "green",
+        },
         f,
         indent=2,
     )
     f.write("\n")
 
-print(f"assets={len(current)} atuais={sum(current.values())} historico={lost} total={total}")
+print(
+    f"assets={len(current)} atuais={sum(current.values())} historico={lost} "
+    f"total={total} badge={badge_message(total)}"
+)

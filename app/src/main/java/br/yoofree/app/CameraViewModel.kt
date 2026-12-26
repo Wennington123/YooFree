@@ -22,12 +22,11 @@ import br.yoofree.app.net.NetAddress
 class CameraViewModel(app: Application) : AndroidViewModel(app) {
 
     private val res = app.resources
-
-    /** Persistencia do endereco: sobrevive ao processo ser morto (TV boxes). */
     private val prefs = app.getSharedPreferences("yoofree", Context.MODE_PRIVATE)
 
-    var host by mutableStateOf("")
-    var password by mutableStateOf("")
+    /** Endereco/senha persistidos: sobrevivem ao processo ser morto (TV boxes). */
+    var host by mutableStateOf(prefs.getString("host", "") ?: "")
+    var password by mutableStateOf(prefs.getString("pass", "") ?: "")
     var status by mutableStateOf(res.getString(R.string.status_stopped))
     var connected by mutableStateOf(false)
     /** Ha video de verdade na tela (primeiro frame decodificado). */
@@ -39,13 +38,12 @@ class CameraViewModel(app: Application) : AndroidViewModel(app) {
     var rotation by mutableStateOf(0)
     var scanning by mutableStateOf(false)
     var foundHosts by mutableStateOf(listOf<String>())
-    var audioOn by mutableStateOf(true)
+    /** Mute persistido (issue #64): sobrevive ao processo ser morto. */
+    var audioOn by mutableStateOf(prefs.getBoolean("audioOn", true))
 
     init {
         // Restauracao do ultimo endereco salvo: em TV box o app morre no
         // reboot e precisa voltar conectado sem ninguem digitar nada.
-        host = prefs.getString("host", "") ?: ""
-        password = prefs.getString("password", "") ?: ""
         if (host.isNotBlank()) {
             YooLog.add("INFO", "SES", "endereco restaurado dos prefs: $host")
         }
@@ -100,8 +98,9 @@ class CameraViewModel(app: Application) : AndroidViewModel(app) {
                 status = res.getString(R.string.status_invalid_address)
                 return
             }
-            // Salva o endereco: no proximo boot o app reconecta sozinho.
-            prefs.edit().putString("host", host).putString("password", password).apply()
+            // Endereco/senha persistidos em qualquer caminho de conexao (#64):
+            // no proximo boot o app reconecta sozinho (TV boxes).
+            prefs.edit().putString("host", host).putString("pass", password).apply()
             YooLog.add("INFO", "SES", "endereco salvo nos prefs: $host")
             val pass = addr.password ?: password.trim()
             val path = addr.path ?: if (addr.port == 10554 || addr.port == 10555) "tcp/av0_0" else "onvif1"
@@ -263,6 +262,7 @@ class CameraViewModel(app: Application) : AndroidViewModel(app) {
 
     fun toggleAudio() {
         audioOn = !audioOn
+        prefs.edit().putBoolean("audioOn", audioOn).apply()
         session?.setAudioEnabled(audioOn)
     }
 
