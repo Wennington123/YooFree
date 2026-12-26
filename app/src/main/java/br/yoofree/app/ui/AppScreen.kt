@@ -593,6 +593,9 @@ private fun VideoSurface(
                         override fun onSurfaceTextureAvailable(st: SurfaceTexture, w: Int, h: Int) {
                             onSurfaceReady(true)
                             vm.setSurface(Surface(st))
+                            // Auto-conexao (fork TV): com endereco salvo nos
+                            // prefs, conecta assim que a superficie existir.
+                            vm.tryAutoConnect()
                         }
 
                         override fun onSurfaceTextureSizeChanged(st: SurfaceTexture, w: Int, h: Int) {}
