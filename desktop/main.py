@@ -41,15 +41,15 @@ def selftest() -> int:
 
 
 def audio_status():
-    """Sem placa de som e normal no CI. Sem QtMultimedia, so o macOS reprova:
-    no Linux ele depende da libpulse do sistema."""
+    """Sem placa de som e normal no CI. Sem QtMultimedia, macOS e Windows
+    reprovam: no Linux ele depende da libpulse do sistema."""
     from yoofree import audio  # noqa: PLC0415
 
     try:
         outputs = audio.import_multimedia().QMediaDevices.audioOutputs()
         opened = audio.open_sink(8000)
     except (ImportError, OSError) as e:
-        if sys.platform == "darwin":
+        if sys.platform in ("darwin", "win32"):
             raise
         return f"indisponivel ({e})"
     if opened is None:
