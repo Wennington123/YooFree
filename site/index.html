@@ -28,7 +28,7 @@
   "downloadUrl": "https://github.com/Wennington123/YooFree/releases/latest",
   "operatingSystem": "Android 7+, iOS 15+ (beta), Windows, Linux, macOS",
   "applicationCategory": "MultimediaApplication",
-  "softwareVersion": "1.1.0",
+  "softwareVersion": "1.2.0",
   "description": "Cliente aberto para câmeras Yoosee/GW, O-KAM/VeePai (QC12) e RTSP/ONVIF no Android, iOS (beta), Windows, Linux e macOS. Vídeo HEVC/H.265 ou H.264 1080p, áudio, PTZ, zoom e gravação local, direto da rede — sem nuvem, conta ou telemetria.",
   "offers": { "@type": "Offer", "price": "0", "priceCurrency": "BRL" },
   "license": "https://www.gnu.org/licenses/gpl-3.0.html",
@@ -215,7 +215,7 @@
             <span class="platform-icon"><svg aria-hidden="true"><use href="#i-linux"/></svg></span>
             <div>
               <h3>Linux</h3>
-              <p class="meta">x86_64 · AppImage · 0.3.2</p>
+              <p class="meta">x86_64 · AppImage · 0.3.3</p>
             </div>
           </div>
           <p>Um arquivo, sem root. Já traz Python, PySide6 e FFmpeg — não depende do
@@ -223,6 +223,7 @@
           <ul>
             <li>Grade multi-câmera, XMEye/iCSee, O-KAM/VeePai (10554/10555)</li>
             <li>H.264/H.265 pelo SDP/probe, gravação no IDR, PTZ ONVIF com fallback</li>
+            <li>Áudio ao vivo em câmeras XMEye/iCSee (DVRIP, G.711)</li>
             <li>Ubuntu 22.04+, Debian 12+, Fedora 36+, Arch, openSUSE</li>
           </ul>
           <div class="actions">
@@ -238,7 +239,7 @@
             <span class="platform-icon"><svg aria-hidden="true"><use href="#i-apple"/></svg></span>
             <div>
               <h3>macOS</h3>
-              <p class="meta">arm64 e Intel · DMG · 0.3.2</p>
+              <p class="meta">arm64 e Intel · DMG · 0.3.3</p>
             </div>
           </div>
           <p>Arraste para <em>Aplicativos</em>. Já traz Python, PySide6 e FFmpeg; o app não
@@ -261,7 +262,7 @@
             <span class="platform-icon"><svg aria-hidden="true"><use href="#i-windows"/></svg></span>
             <div>
               <h3>Windows</h3>
-              <p class="meta">x64 e ARM64 · .exe ou .zip · 0.3.2</p>
+              <p class="meta">x64 e ARM64 · .exe ou .zip · 0.3.3</p>
             </div>
           </div>
           <p>Instalador com atalho no Menu Iniciar ou versão portátil. Traz Python,
@@ -384,7 +385,7 @@
 
         <div class="dl-col">
           <h3>Android</h3>
-          <p class="meta">7.0+ · última versão 1.1.0</p>
+          <p class="meta">7.0+ · última versão 1.2.0</p>
           <div class="store-list">
             <a class="store" href="https://github.com/Wennington123/YooFree/releases/download/android-latest/YooFree.apk">
               <img src="assets/store-github.svg" alt="">
@@ -418,7 +419,7 @@
 
         <div class="dl-col" id="baixar-linux">
           <h3>Linux</h3>
-          <p class="meta">x86_64 · AppImage 0.3.2</p>
+          <p class="meta">x86_64 · AppImage 0.3.3</p>
           <div class="cta" style="margin-top:14px">
             <a class="btn primary" href="https://github.com/Wennington123/YooFree/releases/download/desktop-latest/YooFree-x86_64.AppImage">
               <svg aria-hidden="true"><use href="#i-download"/></svg> AppImage
@@ -435,7 +436,7 @@
 
         <div class="dl-col" id="baixar-macos">
           <h3>macOS</h3>
-          <p class="meta">arm64 e Intel · DMG 0.3.2</p>
+          <p class="meta">arm64 e Intel · DMG 0.3.3</p>
           <div class="cta" style="margin-top:14px">
             <a class="btn primary" href="https://github.com/Wennington123/YooFree/releases/download/desktop-latest/YooFree-arm64.dmg">
               <svg aria-hidden="true"><use href="#i-download"/></svg> DMG arm64
@@ -452,7 +453,7 @@
 
         <div class="dl-col" id="baixar-windows">
           <h3>Windows</h3>
-          <p class="meta">x64 e ARM64 · instalador .exe ou portátil .zip · 0.3.2</p>
+          <p class="meta">x64 e ARM64 · instalador .exe ou portátil .zip · 0.3.3</p>
           <div class="cta" style="margin-top:14px">
             <a class="btn primary" href="https://github.com/Wennington123/YooFree/releases/download/desktop-latest/YooFree-Setup-x64.exe">
               <svg aria-hidden="true"><use href="#i-download"/></svg> Instalador x64
@@ -517,6 +518,8 @@
       </div>
       <ul class="roadmap">
         <li class="done"><span class="state">feito</span><span><b>Áudio G.711, zoom por gesto, busca automática</b> e interface Material 3 com modo paisagem e HUD auto-oculto.</span></li>
+        <li class="done"><span class="state">feito</span><span><b>Android 1.2.0</b>: grade 2×2 para TV box (4 câmeras, substream e conexão escalonada), endereço salvo com reconexão automática, mute e senha persistidos e separação de NALs H.264 colados (tela preta).</span></li>
+        <li class="done"><span class="state">feito</span><span><b>Desktop 0.3.3</b>: áudio ao vivo XMEye/iCSee (DVRIP, G.711 A-law), numpy incluído no AppImage e macOS e correção de NALs H.264 colados.</span></li>
         <li class="done"><span class="state">feito</span><span><b>Android 1.1.0</b>: codec pelo SDP, ONVIF PTZ com fallback, O-KAM/VeePai/QC12, diagnóstico v2, gravação no IDR, dica de bateria e aviso de release opt-in.</span></li>
         <li class="done"><span class="state">feito</span><span><b>App para Linux 0.3.2</b> em AppImage: grade multi-câmera, XMEye/iCSee, O-KAM/VeePai, codec pelo SDP/probe, gravação H.264/H.265 no IDR, PTZ ONVIF com fallback RTSP e CSD in-band reanexado no keyframe (corrige tela preta).</span></li>
         <li class="done"><span class="state">feito</span><span><b>App para Windows 0.3.2</b> em instalador <code>.exe</code> e portátil <code>.zip</code>, para x64 e ARM64 (Snapdragon, Galaxy Book Go, Surface ARM).</span></li>
@@ -562,7 +565,7 @@
       <a href="https://ko-fi.com/wenningtondaquino">Ko-fi</a>
     </nav>
     <div>
-      <p class="versions">Android 1.1.0 · iOS 0.1.0 beta · Linux 0.3.2 · Windows 0.3.2 · macOS 0.3.2 · GPL-3.0-or-later</p>
+      <p class="versions">Android 1.2.0 · iOS 0.1.0 beta · Linux 0.3.3 · Windows 0.3.3 · macOS 0.3.3 · GPL-3.0-or-later</p>
       <p>Projeto independente, sem vínculo com Yoosee ou Gwell. Use apenas em câmeras suas.</p>
       <p>Contato: <a href="mailto:wenningtondiasx25@gmail.com">wenningtondiasx25@gmail.com</a></p>
     </div>

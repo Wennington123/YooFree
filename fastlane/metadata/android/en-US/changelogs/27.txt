@@ -1,0 +1,1 @@
+2x2 grid for TV boxes: up to 4 cameras at once (substream, staggered connections and persisted mode), saved camera address with auto-connect on launch and grid camera setup. RTSP address, password and mute state now persist across app restarts. Black-screen fix for cameras that send SPS+PPS+IDR inside a single H.264 FU-A/NAL (internal start codes are now split).

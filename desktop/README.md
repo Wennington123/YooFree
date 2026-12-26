@@ -54,13 +54,13 @@ yoofree --host 192.168.1.2    # já conecta
 yoofree --host 192.168.1.2 --password segredo   # firmware que pede auth
 ```
 
-Versão atual do Linux: **0.3.2**. O campo **senha** (opcional) também está na
+Versão atual do Linux: **0.3.3**. O campo **senha** (opcional) também está na
 janela; por linha de comando dá pra usar `--password` ou a variável
 `YOOFREE_RTSP_PASSWORD`. O keepalive RTSP vai a cada 10s e a conexão reconecta
 sozinha (com espera crescente até 30s) se cair, se a câmera estiver fora do ar
 ou se o vídeo parar por 10s.
 
-Nessa versão o cliente RTSP segue a paridade com o Android 1.1.0:
+Nessa versão o cliente RTSP segue a paridade com o Android 1.2.0:
 
 - **CSD no fluxo**: VPS/SPS/PPS que chegam em AUs próprios antes do IDR
   são guardados e reanexados no keyframe, como no decoder do Android —
@@ -160,7 +160,7 @@ com ícone próprio, e desinstala pelo Painel de Controle. Não exige admin.
 
 Os vídeos vão para `%USERPROFILE%\Videos\YooFree\`.
 
-Versão publicada do Windows: **0.3.2**. O build é feito só no GitHub Actions
+Versão publicada do Windows: **0.3.3**. O build é feito só no GitHub Actions
 (`.github/workflows/desktop-windows.yml`): PyInstaller no runner nativo de cada
 arquitetura (`windows-latest` para x64 e `windows-11-arm` para ARM64) e Inno
 Setup para o instalador. O PyInstaller não faz cross-compile — não dá para

@@ -63,17 +63,17 @@ sem telemetria**. Só você e a sua câmera.
 
 | Plataforma | Pacote | Onde pegar |
 |---|---|---|
-| **Android** 7+ | `YooFree-1.1.0.apk` (assinado) | [APK direto](../../releases/download/android-latest/YooFree.apk) · [F-Droid](https://f-droid.org/packages/br.yoofree.app/) · [OpenAPK](https://www.openapk.net/yoofree/br.yoofree.app/) · [Zapstore](https://zapstore.dev/apps/br.yoofree.app) · [Komi Store](https://github-store.org/app?repo=Wennington123/YooFree) · [RepoStore](https://repostore.in/) |
-| **Linux** x86_64 | `YooFree-x86_64.AppImage` 0.3.2 (sem root) | [AppImage direto](../../releases/download/desktop-latest/YooFree-x86_64.AppImage) · [tar.gz + install.sh](../../releases/download/desktop-latest/yoofree-desktop.tar.gz) |
-| **macOS** Apple Silicon | `YooFree-arm64.dmg` 0.3.2 (M1/M2/M3/M4) | [DMG direto](../../releases/download/desktop-latest/YooFree-arm64.dmg) · [.zip](../../releases/download/desktop-latest/YooFree-arm64.zip) |
-| **macOS** Intel | `YooFree-x86_64.dmg` 0.3.2 | [DMG direto](../../releases/download/desktop-latest/YooFree-x86_64.dmg) · [.zip](../../releases/download/desktop-latest/YooFree-x86_64.zip) |
-| **Windows** x64 | `YooFree-Setup-x64.exe` 0.3.2 (Intel/AMD) | [Instalador](../../releases/download/desktop-latest/YooFree-Setup-x64.exe) · [portátil .zip](../../releases/download/desktop-latest/YooFree-windows-x64.zip) |
-| **Windows** ARM64 | `YooFree-Setup-arm64.exe` 0.3.2 (Snapdragon, Galaxy Book Go, Surface ARM) | [Instalador](../../releases/download/desktop-latest/YooFree-Setup-arm64.exe) · [portátil .zip](../../releases/download/desktop-latest/YooFree-windows-arm64.zip) |
+| **Android** 7+ | `YooFree-1.2.0.apk` (assinado) | [APK direto](../../releases/download/android-latest/YooFree.apk) · [F-Droid](https://f-droid.org/packages/br.yoofree.app/) · [OpenAPK](https://www.openapk.net/yoofree/br.yoofree.app/) · [Zapstore](https://zapstore.dev/apps/br.yoofree.app) · [Komi Store](https://github-store.org/app?repo=Wennington123/YooFree) · [RepoStore](https://repostore.in/) |
+| **Linux** x86_64 | `YooFree-x86_64.AppImage` 0.3.3 (sem root) | [AppImage direto](../../releases/download/desktop-latest/YooFree-x86_64.AppImage) · [tar.gz + install.sh](../../releases/download/desktop-latest/yoofree-desktop.tar.gz) |
+| **macOS** Apple Silicon | `YooFree-arm64.dmg` 0.3.3 (M1/M2/M3/M4) | [DMG direto](../../releases/download/desktop-latest/YooFree-arm64.dmg) · [.zip](../../releases/download/desktop-latest/YooFree-arm64.zip) |
+| **macOS** Intel | `YooFree-x86_64.dmg` 0.3.3 | [DMG direto](../../releases/download/desktop-latest/YooFree-x86_64.dmg) · [.zip](../../releases/download/desktop-latest/YooFree-x86_64.zip) |
+| **Windows** x64 | `YooFree-Setup-x64.exe` 0.3.3 (Intel/AMD) | [Instalador](../../releases/download/desktop-latest/YooFree-Setup-x64.exe) · [portátil .zip](../../releases/download/desktop-latest/YooFree-windows-x64.zip) |
+| **Windows** ARM64 | `YooFree-Setup-arm64.exe` 0.3.3 (Snapdragon, Galaxy Book Go, Surface ARM) | [Instalador](../../releases/download/desktop-latest/YooFree-Setup-arm64.exe) · [portátil .zip](../../releases/download/desktop-latest/YooFree-windows-arm64.zip) |
 | **iOS** 15+ | `YooFree-unsigned.ipa` 0.1.0 (beta, sem assinatura) | [IPA direto](../../releases/download/ios-latest/YooFree-unsigned.ipa) · [fonte SideStore/Feather/AltStore](https://yoofree.qd.je/ios/apps.json) · [como instalar](https://yoofree.qd.je/ios.html) |
 
 As versões são publicadas separadas por plataforma: tags `v1.x` (Android) e
 `desktop-v0.x` (Linux, macOS e Windows). No momento Linux, macOS e Windows
-estão na 0.3.2; os links acima apontam para os aliases
+estão na 0.3.3; os links acima apontam para os aliases
 `android-latest` e `desktop-latest`, que são atualizados a cada release — a
 versão exata fica na página da release.
 
@@ -95,6 +95,7 @@ Todas as versões têm o mesmo núcleo (vídeo, PTZ, zoom, girar e gravação lo
 - 🔍 **Zoom**: `−` / `+` segurado manda o **zoom da câmera** (ótico/digital do firmware); pinça de dois dedos é o zoom digital de 1x a 5x da tela (toque duplo volta pro 1x)
 - 🎥 **Gravação local** em MP4 (sem re-encode, sem nuvem; no Android começa no primeiro IDR)
 - 🔄 **Girar** a imagem em 90° (útil se a câmera estiver "de cabeça pra baixo")
+- 🧲 **Grade 2×2 (TV box)**: até 4 câmeras ao mesmo tempo, endereço salvo com reconexão automática e mute persistido
 - 💡 **Tela sempre ativa** enquanto assiste — não apaga por inatividade durante a transmissão
 - 🌐 **Português e inglês**: o inglês é o padrão (fallback) e o português (Brasil) entra automaticamente quando o sistema está em português — escolha também por app em *Configurações do Android → Apps → YooFree → Idioma*
 - 🎛️ **Configurações (Android, em tela cheia)**: tema, inverter PTZ, protocolo PTZ (Automático/RTSP/ONVIF), aviso de release opt-in, diagnóstico/exportar relatório, otimização de bateria, glossário e apoio ao projeto
@@ -105,11 +106,11 @@ um toque na tela, **zoom por gesto** de dois dedos, **som** da câmera, **busca
 automática** da câmera na rede (portas 554, 10554 e 10555), **URL RTSP completa**
 (`rtsp://usuário:senha@host:porta/caminho`), **diagnóstico v2** que sobrevive ao
 app ser fechado e **dica de economia de bateria** após quedas repetidas. O
-desktop (Linux, macOS e Windows 0.3.2) tem grade multi‑câmera,
+desktop (Linux, macOS e Windows 0.3.3) tem grade multi‑câmera,
 XMEye/iCSee (DVRIP), PTZ com fallback ONVIF→RTSP, zoom (1x–5x), girar, gravar
 H.264/H.265 a partir do IDR, código decidido pelo SDP/probe, senha
 Digest/Basic, keepalive de 10s, busca nas portas 554/10554/10555 e caminhos
-O‑KAM/VeePai/QC12; lá o IP é digitado e o som ainda não está implementado.
+O‑KAM/VeePai/QC12; lá o IP é digitado e o áudio ao vivo está disponível para câmeras XMEye/iCSee (DVRIP).
 
 ## Pré-requisitos
 
@@ -158,6 +159,7 @@ chmod +x YooFree-x86_64.AppImage
 - Integração com o menu: [AppImageLauncher](https://github.com/TheAssassin/AppImageLauncher)
 - Câmera que pede senha: campo **senha** na janela, ou `--password` /
   `YOOFREE_RTSP_PASSWORD`
+- **0.3.3**: áudio ao vivo das câmeras XMEye/iCSee (DVRIP, G.711 A-law, botão de som ou tecla `M`), numpy incluído no AppImage e no macOS (corrige `No module named 'numpy'`), NALs H.264 colados separados nos start codes (corrige tela preta com H.264)
 - **0.3.2**: grade multi‑câmera, XMEye/iCSee, O‑KAM/VeePai/QC12 (portas
   10554/10555), codec decidido pelo SDP/probe (H.264 ou H.265), gravação
   H.264/H.265 a partir do primeiro IDR, PTZ ONVIF com fallback RTSP, senha
@@ -464,17 +466,17 @@ site nunca mudam.
 ```bash
 # Android: bump app/build.gradle.kts (versionCode/versionName) + fastlane changelog,
 # depois:
-gh workflow run build.yml -f release_tag=v1.1.0
+gh workflow run build.yml -f release_tag=v1.2.0
 
-# Desktop Linux: bump desktop/yoofree/__init__.py antes, tag desktop-v0.3.2
+# Desktop Linux: bump desktop/yoofree/__init__.py antes, tag desktop-v0.3.3
 # (hoje o workflow desktop-linux é manual-only, para focar Android/macOS/Windows)
-gh workflow run desktop-linux.yml -f release_tag=desktop-v0.3.2
+gh workflow run desktop-linux.yml -f release_tag=desktop-v0.3.3
 
 # Desktop macOS: publica arm64 (.dmg/.zip) e x86_64 na mesma tag
-gh workflow run desktop-macos.yml -f release_tag=desktop-v0.3.2
+gh workflow run desktop-macos.yml -f release_tag=desktop-v0.3.3
 
 # Desktop Windows: publica instalador (.exe) e portatil (.zip) x64 e arm64
-gh workflow run desktop-windows.yml -f release_tag=desktop-v0.3.2
+gh workflow run desktop-windows.yml -f release_tag=desktop-v0.3.3
 ```
 
 O F-Droid pega a versão nova sozinho: o metadata em `fdroiddata` usa
