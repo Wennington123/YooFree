@@ -148,4 +148,17 @@
     <string name="update_channel_name">App updates</string>
     <string name="update_notification_title">YooFree %1$s available</string>
     <string name="update_notification_text">Tap to download the APK (same signature; F-Droid may take longer).</string>
+
+    <!-- Grid view (2x2 monitoring, fork TV) -->
+    <string name="grid_view">Grid view (2x2)</string>
+    <string name="grid_single_view">Single camera view</string>
+    <string name="grid_back">Back to grid</string>
+    <string name="grid_live_count">%1$d of %2$d live</string>
+    <string name="grid_slot_empty">Free slot - tap to add a camera</string>
+    <string name="grid_slot_n">Camera %1$d</string>
+    <string name="grid_edit_title">Grid cameras</string>
+    <string name="grid_edit_body">Up to 4 cameras are shown at the same time. Address like 192.168.1.103 (or with rtsp:// user:pass@host:port/path). Audio and PTZ stay in the single-camera view.</string>
+    <string name="grid_use_current">Use current camera</string>
+    <string name="grid_save">Save</string>
+    <string name="grid_cancel">Cancel</string>
 </resources>

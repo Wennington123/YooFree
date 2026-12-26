@@ -14,7 +14,12 @@ import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 
-/** Junta cliente RTSP + decoder + audio + muxer MP4 numa sessao so. */
+/**
+ * Junta cliente RTSP + decoder + audio + muxer MP4 numa sessao so.
+ *
+ * [enablePtz] false = celula de grade (video puro): nem o probe ONVIF sai,
+ * nem comando PTZ e enviado — 4 celulas nao devem gastar HTTP de patologia.
+ */
 class CameraSession(
     private val context: Context,
     private val host: String,
@@ -23,6 +28,7 @@ class CameraSession(
     username: String = "admin",
     path: String = "onvif1",
     private val ptzMode: String = "auto",
+    private val enablePtz: Boolean = true,
     private val onState: (String) -> Unit
 ) : RtspClient.Listener {
 
@@ -75,11 +81,11 @@ class CameraSession(
                 useOnvif = false
                 YooLog.add("INFO", "PTZ", "modo RTSP (SET_PARAMETER)")
             }
-            "onvif" -> {
+            "onvif" -> if (enablePtz) {
                 useOnvif = true
                 onvif.probe { ok -> if (!ok) useOnvif = false }
             }
-            else -> onvif.probe { ok -> useOnvif = ok }
+            else -> if (enablePtz) onvif.probe { ok -> useOnvif = ok }
         }
     }
 
@@ -101,6 +107,7 @@ class CameraSession(
     }
 
     fun ptz(command: String) {
+        if (!enablePtz) return
         if (useOnvif) {
             onvif.send(command) {
                 // ONVIF sumiu no meio da sessao: volta para o RTSP e repete o

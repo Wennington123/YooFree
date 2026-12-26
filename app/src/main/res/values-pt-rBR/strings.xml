@@ -148,4 +148,15 @@
     <string name="update_channel_name">Atualizações do app</string>
     <string name="update_notification_title">YooFree %1$s disponível</string>
     <string name="update_notification_text">Toque para baixar o APK (mesma assinatura; o F-Droid pode demorar).</string>
+    <string name="grid_view">Grade (2x2)</string>
+    <string name="grid_single_view">Tela de camera unica</string>
+    <string name="grid_back">Voltar para a grade</string>
+    <string name="grid_live_count">%1$d de %2$d ao vivo</string>
+    <string name="grid_slot_empty">Slot livre - toque para cadastrar camera</string>
+    <string name="grid_slot_n">Camera %1$d</string>
+    <string name="grid_edit_title">Cameras da grade</string>
+    <string name="grid_edit_body">Ate 4 cameras ao mesmo tempo. Endereco tipo 192.168.1.103 (ou rtsp:// usuario:senha@host:porta/caminho). Audio e PTZ ficam na tela de camera unica.</string>
+    <string name="grid_use_current">Usar camera atual</string>
+    <string name="grid_save">Salvar</string>
+    <string name="grid_cancel">Cancelar</string>
 </resources>

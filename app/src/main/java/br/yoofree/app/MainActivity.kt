@@ -22,6 +22,7 @@ import br.yoofree.app.ui.YooFreeTheme
 class MainActivity : ComponentActivity() {
     /** Mesma instancia que o Compose pega: o owner e esta Activity. */
     private val cameraVm by lazy { ViewModelProvider(this)[CameraViewModel::class.java] }
+    private val gridVm by lazy { ViewModelProvider(this)[GridViewModel::class.java] }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -51,10 +52,12 @@ class MainActivity : ComponentActivity() {
     override fun onStart() {
         super.onStart()
         cameraVm.setAppForeground(true)
+        gridVm.setForeground(true)
     }
 
     override fun onStop() {
         super.onStop()
         cameraVm.setAppForeground(false)
+        gridVm.setForeground(false)
     }
 }
