@@ -35,6 +35,7 @@ sem telemetria**. Só você e a sua câmera.
   - [Controles](#controles)
   - [Onde ficam as gravações](#onde-ficam-as-gravações)
   - [Descobrir o IP da câmera](#descobrir-o-ip-da-câmera)
+  - [Câmeras salvas e verificação](#câmeras-salvas-e-verificação)
 - [Perguntas frequentes](#perguntas-frequentes)
 - [Diagnóstico e relatório de falhas](#diagnóstico-e-relatório-de-falhas)
 - [Contribuição](#contribuição)
@@ -96,6 +97,7 @@ Todas as versões têm o mesmo núcleo (vídeo, PTZ, zoom, girar e gravação lo
 - 🎥 **Gravação local** em MP4 (sem re-encode, sem nuvem; no Android começa no primeiro IDR)
 - 🔄 **Girar** a imagem em 90° (útil se a câmera estiver "de cabeça pra baixo")
 - 🧲 **Grade 2×2 (TV box)**: até 4 câmeras ao mesmo tempo, endereço salvo com reconexão automática e mute persistido
+- 🗂️ **Câmeras salvas (Android, tela única)**: até 24 endereços guardados; a tela de conexão lista as salvas e o botão **Verificar** checa o alcance de cada uma (Online/Offline), inclusive por VPN/Tailscale
 - 💡 **Tela sempre ativa** enquanto assiste — não apaga por inatividade durante a transmissão
 - 🌐 **Português e inglês**: o inglês é o padrão (fallback) e o português (Brasil) entra automaticamente quando o sistema está em português — escolha também por app em *Configurações do Android → Apps → YooFree → Idioma*
 - 🎛️ **Configurações (Android, em tela cheia)**: tema, inverter PTZ, protocolo PTZ (Automático/RTSP/ONVIF), aviso de release opt-in, diagnóstico/exportar relatório, otimização de bateria, glossário e apoio ao projeto
@@ -135,7 +137,9 @@ O‑KAM/VeePai/QC12; lá o IP é digitado e o áudio ao vivo está disponível p
    busque `YooFree` no [RepoStore](https://repostore.in/).
 2. Autorize "instalar de fontes desconhecidas" quando o Android pedir.
 3. Abra o app, toque em **Buscar** para achar a câmera na sua rede (ou digite o
-   **IP da câmera**, ex.: `192.168.1.2`) e toque em **Conectar**.
+   **IP da câmera**, ex.: `192.168.1.2`) e toque em **Conectar**. A câmera fica
+   salva em **Câmeras salvas**; use **Verificar** para checar o alcance (funciona
+   também por VPN, fora da rede local).
 
 > **Atualizando de uma versão anterior à 0.7?** Desinstale a antiga antes: a 0.7
 > em diante é assinada com chave de release, e o Android não deixa instalar por
@@ -266,6 +270,23 @@ Se preferir na mão:
 
 > Dica: fixe o IP no roteador (reserva DHCP) pra ele não mudar depois.
 
+### Câmeras salvas e verificação
+
+Na tela única do Android, cada câmera conectada entra na lista **Câmeras
+salvas** (até 24 endereços, com a senha opcional). Na tela de conexão:
+
+- **Verificar** testa todas as salvas em paralelo com um `OPTIONS` RTSP
+  (timeout de 3 s para conectar + 1,5 s para ler) e marca cada uma como
+  **Online**, **Offline**, **Verificando…** ou **Não verificada**; a checagem
+  roda de novo ao abrir a tela desconectada.
+- **Toque** numa câmera salva para preencher IP e senha; o **X** remove da lista.
+
+O teste usa o socket normal do aparelho, então funciona na rede local **e por
+VPN** (ex.: Tailscale com rota para a câmera) — é o jeito de conferir se a
+câmera está acessível fora de casa. A busca automática (`Buscar`) continua
+varrendo só a `/24` local: por VPN, digite o IP (`192.168.1.2`) ou use uma
+câmera salva.
+
 ## Perguntas frequentes
 
 **Preciso da senha da câmera?**
@@ -326,8 +347,10 @@ no futuro, leitura das gravações do **cartão SD** da câmera pela rede local
 Não direto pela internet — a rota confiável é uma VPN (WireGuard/Tailscale) até
 a rede de casa; o estudo completo está em
 [docs/research/RESEARCH-REMOTE-ACCESS.md](docs/research/RESEARCH-REMOTE-ACCESS.md).
-Com VPN (ou um túnel/port-forward), digite o IP como `ip:porta` no app e, se o
-RTSP exigir senha, informe no campo de senha.
+Com VPN (ou um túnel/port-forward), digite o IP como `ip:porta` no app (ex.:
+`192.168.1.2`) e, se o RTSP exigir senha, informe no campo de senha. A câmera
+fica salva em **Câmeras salvas**; o botão **Verificar** testa o alcance das
+salvas também por VPN (a busca automática `Buscar` só enxerga a rede local).
 
 **Por que um cliente RTSP próprio?**
 Porque essas câmeras **não falam RTSP padrão**: o `DESCRIBE` responde
@@ -562,8 +585,9 @@ Ambiente de teste no desktop (sem celular físico), montado em 2026-11:
    PTZ ONVIF com fallback RTSP, presets e scanner O‑KAM/VeePai/QC12
    (554/10554/10555, `av0_0`/`av0_1`), dica de otimização de bateria, Configurações
    em tela cheia e aviso de release opt-in via JobScheduler.
-5. 🔜 **Fora do Wi‑Fi e cartão SD** — acesso remoto via VPN/túnel, playback do
-   cartão SD por DVRIP/XMEye e eventos ONVIF.
+5. 🔜 **Fora do Wi‑Fi e cartão SD** — acesso remoto via VPN/túnel (a tela única
+   já salva câmeras e verifica o alcance delas pela VPN), playback do cartão SD
+   por DVRIP/XMEye e eventos ONVIF.
 
 ## No futuro (implementações e sugestões)
 
@@ -577,10 +601,11 @@ nas [issues](../../issues):
   protocolo nativo das câmeras dessa linha (DVRIP/XMeye, porta 34567 — o mesmo
   caminho que os apps oficiais usam), com fallback pro meio atual. Já temos o
   estudo pronto em [docs/research/RESEARCH-PTZ.md](docs/research/RESEARCH-PTZ.md)
-- 🌐 **Acessar fora do Wi‑Fi local**: **estudo concluído** — por enquanto a rota
-  confiável é VPN (veja [docs/research/RESEARCH-REMOTE-ACCESS.md](docs/research/RESEARCH-REMOTE-ACCESS.md);
-  P2P do fabricante é token-gated e não dá pra reimplementar). Túnel embutido no
-  app é a evolução possível a médio prazo
+- 🌐 **Acessar fora do Wi‑Fi local**: **estudo concluído** — a rota confiável é
+  VPN (veja [docs/research/RESEARCH-REMOTE-ACCESS.md](docs/research/RESEARCH-REMOTE-ACCESS.md);
+  P2P do fabricante é token-gated e não dá pra reimplementar). A tela única já
+  salva câmeras e verifica o alcance delas pela VPN; busca automática através do
+  túnel e túnel embutido no app ficam para depois
 - 🎛️ **Direções PTZ normalizadas**: inverter esquerda/direita e cima/baixo
   automaticamente quando a câmera está montada de cabeça pra baixo (como o app
   oficial faz)
