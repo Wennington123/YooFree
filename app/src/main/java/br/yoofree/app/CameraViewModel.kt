@@ -12,6 +12,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.lifecycle.AndroidViewModel
 import br.yoofree.app.diag.YooLog
+import br.yoofree.app.net.CameraProbe
 import br.yoofree.app.net.LanScanner
 import br.yoofree.app.net.NetAddress
 
@@ -41,11 +42,24 @@ class CameraViewModel(app: Application) : AndroidViewModel(app) {
     /** Mute persistido (issue #64): sobrevive ao processo ser morto. */
     var audioOn by mutableStateOf(prefs.getBoolean("audioOn", true))
 
+    /** Cameras salvas na tela unica (persistidas em "savedCameras", JSON). */
+    var savedCameras by mutableStateOf(SavedCamerasStore.load(prefs))
+        private set
+    /** Estado da ultima checagem de alcance de cada camera salva (host -> estado). */
+    var savedStatus by mutableStateOf<Map<String, SavedCameraState>>(emptyMap())
+        private set
+    private var probeGen = 0
+
     init {
         // Restauracao do ultimo endereco salvo: em TV box o app morre no
         // reboot e precisa voltar conectado sem ninguem digitar nada.
         if (host.isNotBlank()) {
             YooLog.add("INFO", "SES", "endereco restaurado dos prefs: $host")
+        }
+        // Migracao: quem ja usava a tela unica ganha a ultima camera na lista.
+        if (savedCameras.isEmpty() && NetAddress.parse(host) != null) {
+            savedCameras = SavedCamerasStore.upsert(emptyList(), host, password)
+            SavedCamerasStore.save(prefs, savedCameras)
         }
     }
 
@@ -101,6 +115,7 @@ class CameraViewModel(app: Application) : AndroidViewModel(app) {
             // Endereco/senha persistidos em qualquer caminho de conexao (#64):
             // no proximo boot o app reconecta sozinho (TV boxes).
             prefs.edit().putString("host", host).putString("pass", password).apply()
+            rememberCamera(host, password)
             YooLog.add("INFO", "SES", "endereco salvo nos prefs: $host")
             val pass = addr.password ?: password.trim()
             val path = addr.path ?: if (addr.port == 10554 || addr.port == 10555) "tcp/av0_0" else "onvif1"
@@ -376,6 +391,52 @@ class CameraViewModel(app: Application) : AndroidViewModel(app) {
         )
         scanner = s
         s.start()
+    }
+
+    /** Salva a camera atual na lista (usado ao conectar). */
+    private fun rememberCamera(host: String, password: String) {
+        val updated = SavedCamerasStore.upsert(savedCameras, host, password)
+        if (updated == savedCameras) return
+        savedCameras = updated
+        SavedCamerasStore.save(prefs, updated)
+        YooLog.add("INFO", "SES", "camera salva na lista: ${host.trim()} (${updated.size})")
+    }
+
+    /** Remove uma camera salva da lista. */
+    fun removeSavedCamera(host: String) {
+        val updated = savedCameras.filter { it.host != host }
+        if (updated.size == savedCameras.size) return
+        savedCameras = updated
+        SavedCamerasStore.save(prefs, updated)
+        savedStatus = savedStatus - host
+        probeGen++
+    }
+
+    /**
+     * Checa em paralelo se cada camera salva responde RTSP no endereco salvo.
+     * Usa o socket normal do aparelho: funciona na LAN e por VPN (Tailscale),
+     * por isso a lista continua util fora de casa.
+     */
+    fun checkSavedCameras() {
+        val list = savedCameras
+        val gen = ++probeGen
+        if (list.isEmpty()) {
+            savedStatus = emptyMap()
+            return
+        }
+        savedStatus = list.associate { it.host to SavedCameraState.CHECKING }
+        for (cam in list) {
+            Thread({
+                val addr = NetAddress.parse(cam.host)
+                val ok = addr != null && CameraProbe.isReachable(addr)
+                main.post {
+                    if (gen == probeGen) {
+                        savedStatus = savedStatus +
+                            (cam.host to if (ok) SavedCameraState.ONLINE else SavedCameraState.OFFLINE)
+                    }
+                }
+            }, "saved-camera-probe").apply { isDaemon = true }.start()
+        }
     }
 
     override fun onCleared() {
