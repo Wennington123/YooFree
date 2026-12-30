@@ -64,7 +64,7 @@ sem telemetria**. Só você e a sua câmera.
 
 | Plataforma | Pacote | Onde pegar |
 |---|---|---|
-| **Android** 7+ | `YooFree-1.3.0.apk` (assinado) | [APK direto](../../releases/download/android-latest/YooFree.apk) · [F-Droid](https://f-droid.org/packages/br.yoofree.app/) · [OpenAPK](https://www.openapk.net/yoofree/br.yoofree.app/) · [Zapstore](https://zapstore.dev/apps/br.yoofree.app) · [Komi Store](https://github-store.org/app?repo=Wennington123/YooFree) · [RepoStore](https://repostore.in/) |
+| **Android** 7+ | `YooFree-1.3.1.apk` (assinado) | [APK direto](../../releases/download/android-latest/YooFree.apk) · [F-Droid](https://f-droid.org/packages/br.yoofree.app/) · [OpenAPK](https://www.openapk.net/yoofree/br.yoofree.app/) · [Zapstore](https://zapstore.dev/apps/br.yoofree.app) · [Komi Store](https://github-store.org/app?repo=Wennington123/YooFree) · [RepoStore](https://repostore.in/) |
 | **Linux** x86_64 | `YooFree-x86_64.AppImage` 0.3.3 (sem root) | [AppImage direto](../../releases/download/desktop-latest/YooFree-x86_64.AppImage) · [tar.gz + install.sh](../../releases/download/desktop-latest/yoofree-desktop.tar.gz) |
 | **macOS** Apple Silicon | `YooFree-arm64.dmg` 0.3.3 (M1/M2/M3/M4) | [DMG direto](../../releases/download/desktop-latest/YooFree-arm64.dmg) · [.zip](../../releases/download/desktop-latest/YooFree-arm64.zip) |
 | **macOS** Intel | `YooFree-x86_64.dmg` 0.3.3 | [DMG direto](../../releases/download/desktop-latest/YooFree-x86_64.dmg) · [.zip](../../releases/download/desktop-latest/YooFree-x86_64.zip) |
@@ -290,13 +290,36 @@ câmera está acessível fora de casa. A busca automática (`Buscar`) continua
 varrendo só a `/24` local: por VPN, digite o IP (`192.168.1.2`) ou use uma
 câmera salva em **Câmeras VPN**.
 
+### Correções 1.3.1 (câmeras com SPS/PPS só no SDP)
+
+- **SDP antes do SETUP**: o app faz `DESCRIBE` em uma conexão própria para
+  colher `sprop-parameter-sets` (SPS/PPS/VPS) e usa esse CSD no decoder; o
+  `SETUP` vai em conexão nova, sem reaproveitar o `Authorization` do
+  `DESCRIBE` (firmwares que recusam `SETUP` autenticado). Se o `DESCRIBE`
+  falhar, o caminho direto antigo continua valendo.
+- **Decoder estável**: SPS equivalente (mesmos parâmetros, bytes de padding
+  diferentes) e PPS in-band isolado não reconfiguram mais o `MediaCodec` a
+  cada IDR; o watchdog de 8 s não reinicia a cada CSD e cai para o decoder de
+  software quando não sai quadro.
+- **PTZ ONVIF**: velocidade sempre com ponto decimal (`Locale.US`, mesmo em
+  pt-BR), `Timeout PT1S` no `ContinuousMove`, WS-Security `UsernameToken` com
+  fallback sem o header, e leitura/log de `SOAP Fault` (tratado como falha,
+  sem vazar senha).
+- **Letterbox com dimensões reais**: o quadro 16:9 usa a largura/altura que o
+  decoder informa; em retrato a cena inteira aparece com barras pretas, sem
+  corte lateral, e `1,0x` é a cena completa. Ao girar, a caixa continua 16:9
+  e o quadro encolhe para caber dentro dela.
+- **Áudio**: a taxa do `rtpmap` do SDP (ex.: `PCMA/16000`) tem prioridade
+  sobre a inferência por timestamp RTP.
+
 ## Perguntas frequentes
 
 **Preciso da senha da câmera?**
-Normalmente não. O YooFree conecta sem senha na maioria das firmwares (o SETUP
-vai direto, sem DESCRIBE). Algumas firmwares desafiam o `DESCRIBE` e fecham a
-conexão se o SETUP chegar sem autenticação — nessas, informe a senha no app
-(HTTP Digest ou Basic, usuário padrão `admin`). Também dá para digitar a URL
+Normalmente não. O YooFree lê o SDP (`DESCRIBE`) antes do SETUP para pegar
+SPS/PPS quando a câmera só os envia por lá; se o `DESCRIBE` não estiver
+disponível, tenta o SETUP direto. Algumas firmwares exigem autenticação no
+SETUP ou no DESCRIBE — nessas, informe a senha no app (HTTP Digest ou Basic,
+usuário padrão `admin`). Também dá para digitar a URL
 completa: `rtsp://usuário:senha@IP:porta/caminho`. Se aparecer "a câmera fechou
 a conexão", tente preencher o campo de senha (Android e desktop).
 
@@ -492,7 +515,7 @@ site nunca mudam.
 ```bash
 # Android: bump app/build.gradle.kts (versionCode/versionName) + fastlane changelog,
 # depois:
-gh workflow run build.yml -f release_tag=v1.3.0
+gh workflow run build.yml -f release_tag=v1.3.1
 
 # Desktop Linux: bump desktop/yoofree/__init__.py antes, tag desktop-v0.3.3
 # (hoje o workflow desktop-linux é manual-only, para focar Android/macOS/Windows)
