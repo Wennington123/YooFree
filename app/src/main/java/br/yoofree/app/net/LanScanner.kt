@@ -2,9 +2,7 @@ package br.yoofree.app.net
 
 import android.util.Log
 import java.net.Inet4Address
-import java.net.InetSocketAddress
 import java.net.NetworkInterface
-import java.net.Socket
 import java.util.concurrent.Executors
 import java.util.concurrent.atomic.AtomicBoolean
 
@@ -93,29 +91,8 @@ class LanScanner(
         return out
     }
 
-    private fun looksLikeCamera(ip: String, port: Int): Boolean {
-        val socket = Socket()
-        return try {
-            socket.tcpNoDelay = true
-            socket.connect(InetSocketAddress(ip, port), CONNECT_TIMEOUT_MS)
-            socket.soTimeout = READ_TIMEOUT_MS
-            val out = socket.getOutputStream()
-            val request = "OPTIONS rtsp://$ip:$port/ RTSP/1.0\r\n" +
-                "CSeq: 1\r\n" +
-                "User-Agent: YooFree\r\n\r\n"
-            out.write(request.toByteArray(Charsets.US_ASCII))
-            out.flush()
-            val buf = ByteArray(256)
-            val n = socket.getInputStream().read(buf)
-            if (n <= 0) return false
-            val head = String(buf, 0, n, Charsets.US_ASCII)
-            head.startsWith("RTSP/")
-        } catch (_: Throwable) {
-            false
-        } finally {
-            runCatching { socket.close() }
-        }
-    }
+    private fun looksLikeCamera(ip: String, port: Int): Boolean =
+        CameraProbe.isReachable(NetAddress(ip, port), CONNECT_TIMEOUT_MS, READ_TIMEOUT_MS)
 
     private companion object {
         const val TAG = "YooFree-SCAN"

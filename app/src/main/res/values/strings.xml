@@ -161,4 +161,11 @@
     <string name="grid_use_current">Use current camera</string>
     <string name="grid_save">Save</string>
     <string name="grid_cancel">Cancel</string>
+    <string name="saved_cameras_title">Saved cameras</string>
+    <string name="action_check_saved">Check</string>
+    <string name="saved_camera_checking">Checking…</string>
+    <string name="saved_camera_online">Online</string>
+    <string name="saved_camera_offline">Offline</string>
+    <string name="saved_camera_unchecked">Not checked</string>
+    <string name="saved_camera_remove">Remove saved camera</string>
 </resources>

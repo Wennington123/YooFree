@@ -43,6 +43,8 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.size
@@ -56,6 +58,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.BrightnessAuto
+import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.DarkMode
 import androidx.compose.material.icons.rounded.FiberManualRecord
 import androidx.compose.material.icons.rounded.GridView
@@ -65,6 +68,7 @@ import androidx.compose.material.icons.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.rounded.KeyboardArrowUp
 import androidx.compose.material.icons.rounded.LightMode
 import androidx.compose.material.icons.rounded.PowerSettingsNew
+import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Remove
 import androidx.compose.material.icons.rounded.ScreenRotation
 import androidx.compose.material.icons.rounded.Search
@@ -88,6 +92,7 @@ import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -133,6 +138,7 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import br.yoofree.app.CameraViewModel
 import br.yoofree.app.GridViewModel
 import br.yoofree.app.R
+import br.yoofree.app.SavedCameraState
 import br.yoofree.app.net.NetAddress
 import br.yoofree.app.net.UpdateScheduler
 import kotlinx.coroutines.delay
@@ -738,6 +744,11 @@ private fun ConnectArea(
     prefs: android.content.SharedPreferences,
     surfaceReady: Boolean,
 ) {
+    // Ao abrir a tela (ou voltar a ficar desconectado), checa as cameras salvas:
+    // o probe usa a rota normal do aparelho, entao vale na LAN e por VPN.
+    LaunchedEffect(vm.savedCameras, vm.connected) {
+        if (!vm.connected && vm.savedCameras.isNotEmpty()) vm.checkSavedCameras()
+    }
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         AnimatedVisibility(
             visible = !vm.connected,
@@ -829,6 +840,14 @@ private fun ConnectArea(
                 )
 
                 AnimatedVisibility(
+                    visible = vm.savedCameras.isNotEmpty(),
+                    enter = fadeIn() + expandVertically(),
+                    exit = fadeOut() + shrinkVertically(),
+                ) {
+                    SavedCamerasSection(vm)
+                }
+
+                AnimatedVisibility(
                     visible = vm.foundHosts.isNotEmpty(),
                     enter = fadeIn() + expandVertically(),
                     exit = fadeOut() + shrinkVertically(),
@@ -852,6 +871,115 @@ private fun ConnectArea(
             }
         }
         ConnectButton(vm, prefs, surfaceReady)
+    }
+}
+
+/**
+ * Lista de cameras salvas na tela unica, com estado de alcance ("Verificar").
+ * O probe usa a rota normal do aparelho: funciona na LAN e tambem por VPN.
+ */
+@Composable
+private fun SavedCamerasSection(vm: CameraViewModel) {
+    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(
+                text = stringResource(R.string.saved_cameras_title),
+                style = MaterialTheme.typography.labelMedium,
+                color = TextLow,
+            )
+            TextButton(
+                onClick = { vm.checkSavedCameras() },
+                contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp),
+                modifier = Modifier.height(32.dp),
+            ) {
+                Icon(
+                    imageVector = Icons.Rounded.Refresh,
+                    contentDescription = null,
+                    modifier = Modifier.size(16.dp),
+                )
+                Spacer(Modifier.width(4.dp))
+                Text(
+                    text = stringResource(R.string.action_check_saved),
+                    style = MaterialTheme.typography.labelMedium,
+                )
+            }
+        }
+        Column(
+            verticalArrangement = Arrangement.spacedBy(6.dp),
+            modifier = Modifier.heightIn(max = 132.dp).verticalScroll(rememberScrollState()),
+        ) {
+            vm.savedCameras.forEach { cam ->
+                val state = vm.savedStatus[cam.host]
+                val selected = vm.host.trim() == cam.host.trim()
+                val dotColor = when (state) {
+                    SavedCameraState.ONLINE -> Color(0xFF2ECC71)
+                    SavedCameraState.OFFLINE -> MaterialTheme.colorScheme.error
+                    SavedCameraState.CHECKING -> TextLow
+                    null -> Hairline
+                }
+                val statusColor = when (state) {
+                    SavedCameraState.ONLINE -> Color(0xFF2ECC71)
+                    SavedCameraState.OFFLINE -> MaterialTheme.colorScheme.error
+                    else -> TextLow
+                }
+                val statusText = when (state) {
+                    SavedCameraState.CHECKING -> stringResource(R.string.saved_camera_checking)
+                    SavedCameraState.ONLINE -> stringResource(R.string.saved_camera_online)
+                    SavedCameraState.OFFLINE -> stringResource(R.string.saved_camera_offline)
+                    null -> stringResource(R.string.saved_camera_unchecked)
+                }
+                Surface(
+                    shape = RoundedCornerShape(14.dp),
+                    color = if (selected) Accent.copy(alpha = 0.14f) else MaterialTheme.colorScheme.surfaceContainerHigh,
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clickable {
+                                vm.host = cam.host
+                                vm.password = cam.password
+                            }
+                            .padding(start = 12.dp),
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(8.dp)
+                                .clip(CircleShape)
+                                .background(dotColor)
+                        )
+                        Spacer(Modifier.width(10.dp))
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = cam.host,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = TextHigh,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                            Text(
+                                text = statusText,
+                                style = MaterialTheme.typography.labelSmall,
+                                color = statusColor,
+                            )
+                        }
+                        IconButton(onClick = { vm.removeSavedCamera(cam.host) }) {
+                            Icon(
+                                imageVector = Icons.Rounded.Close,
+                                contentDescription = stringResource(R.string.saved_camera_remove),
+                                tint = TextLow,
+                                modifier = Modifier.size(18.dp),
+                            )
+                        }
+                    }
+                }
+            }
+        }
     }
 }
 
