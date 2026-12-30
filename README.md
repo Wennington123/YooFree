@@ -90,10 +90,13 @@ versão exata fica na página da release.
 Todas as versões têm o mesmo núcleo (vídeo, PTZ, zoom, girar e gravação local):
 
 - 📹 **Vídeo ao vivo** HEVC/H.265 ou H.264/AVC, até 1080p, direto da câmera
+- 📡 **RTSP com SDP antes do SETUP (Android)**: lê `DESCRIBE`/`sprop-parameter-sets` para pegar SPS/PPS mesmo em câmeras que só mandam o CSD no SDP; o `SETUP` vai sem reaproveitar o `Authorization` do `DESCRIBE`
 - 🔁 **Reconexão automática**: se a conexão cair, o app tenta de novo sozinho
   (2s a 10s de espera, até 5 tentativas) sem você tocar em nada
-- 🕹️ **PTZ**: mover a câmera (cima / baixo / esquerda / direita) — toque dá um passo, **segurar move continuamente** e soltar para; no Android, ONVIF `ContinuousMove` com fallback RTSP
+- 🕹️ **PTZ**: mover a câmera (cima / baixo / esquerda / direita) — toque dá um passo, **segurar move continuamente** e soltar para; no Android, ONVIF `ContinuousMove` com ponto decimal, WS-Security, leitura de SOAP Fault, timeout de 1 s e fallback RTSP
 - 🔍 **Zoom**: `−` / `+` segurado manda o **zoom da câmera** (ótico/digital do firmware); pinça de dois dedos é o zoom digital de 1x a 5x da tela (toque duplo volta pro 1x)
+- 🖼️ **Enquadramento sem corte (Android)**: o vídeo usa as dimensões reais do decoder; em retrato a cena 16:9 aparece inteira com barras pretas, e `1,0x` é a cena completa
+- 🔊 **Som da câmera**: áudio G.711 (A-law/µ-law); no Android a taxa vem do SDP (`PCMA/8000` ou `PCMA/16000`) e a inferência por timestamp fica só de fallback
 - 🎥 **Gravação local** em MP4 (sem re-encode, sem nuvem; no Android começa no primeiro IDR)
 - 🔄 **Girar** a imagem em 90° (útil se a câmera estiver "de cabeça pra baixo")
 - 🧲 **Grade 2×2 (TV box)**: até 4 câmeras ao mesmo tempo, endereço salvo com reconexão automática e mute persistido
@@ -497,7 +500,9 @@ Há testes unitários de JVM em `app/src/test/`:
   decoder não receba lixo
 - `CodecProbeTest` — detecção de H.264 vs H.265 pelos primeiros pacotes RTP
 - `AvcDepacketizerTest` — remontagem dos NALs H.264 (FU-A e STAP-A)
-- `SdpParserTest` — `rtpmap`, `sprop-parameter-sets`, codec e payload types do SDP
+- `SdpParserTest` — `rtpmap`, taxa de áudio (`PCMA/16000`), `sprop-parameter-sets`, codec e payload types do SDP
+- `CsdTest` — SPS equivalente com padding, mudança real de perfil/nível e PPS normalizado
+- `OnvifXmlTest` — XML PTZ com ponto decimal em pt-BR, `Timeout PT1S`, WS-Security e leitura de SOAP Fault
 - `NetAddressTest` — validação de `IP`, `IP:porta` e URL RTSP completa
 
 ```bash
@@ -680,9 +685,10 @@ Pelo Ko-fi dá pra apoiar com cartão ou PayPal, com valor livre:
 
 **Verificação do APK:** a última versão checada publicamente no VirusTotal foi a
 1.0.16 — **0 de 67** mecanismos, SHA-256:
-`dc0d863e2f88fdf7470e6d956356f8de00d6a6839c5d248689a212a05391a54b`. A **1.1.0**
-sai do mesmo workflow, a partir deste repositório — SHA-256:
-`807d4eeeb253d40a47ab8f9e1d3c5c9641fea487c81e714877207824069a22ed`.
+`dc0d863e2f88fdf7470e6d956356f8de00d6a6839c5d248689a212a05391a54b`. As versões
+seguintes saem do mesmo workflow, a partir deste repositório:
+1.1.0 — `807d4eeeb253d40a47ab8f9e1d3c5c9641fea487c81e714877207824069a22ed`;
+1.3.1 — `922a944dfff11f9b9550982437d4e9944130535c842e28287229befdc90bc4a0`.
 Confira o arquivo baixado com `sha256sum YooFree.apk`.
 
 <a href="https://www.virustotal.com/gui/file/dc0d863e2f88fdf7470e6d956356f8de00d6a6839c5d248689a212a05391a54b"><img src="assets/virustotal-1.0.16.jpg" width="320" alt="VirusTotal: 0 de 67 detecções"></a>
