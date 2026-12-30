@@ -13,8 +13,8 @@ import android.util.Log
  * G.711, entao decodificamos para PCM 16-bit na mao.
  *
  * A taxa de amostragem varia por modelo (firmwares medidos: 8 kHz e 16 kHz).
- * Como essas cameras nao entregam SDP, inferimos pelo delta dos timestamps
- * RTP: pacotes de 20 ms valem 160 (8 kHz) ou 320 (16 kHz) ticks.
+ * Quando o SDP anuncia a taxa (PCMA/16000), ela manda; sem SDP, inferimos pelo
+ * delta dos timestamps RTP: pacotes de 20 ms valem 160 (8 kHz) ou 320 (16 kHz).
  */
 class AudioPlayer {
     private val lock = Any()
@@ -23,6 +23,20 @@ class AudioPlayer {
     private var lastTs = -1L
 
     @Volatile var enabled: Boolean = true
+
+    /** Taxa anunciada no SDP (rtpmap): tem prioridade sobre a inferencia. */
+    fun setSampleRate(rate: Int) {
+        if (rate <= 0) return
+        synchronized(lock) {
+            if (sampleRate == rate) return
+            runCatching { track?.stop() }
+            runCatching { track?.release() }
+            track = null
+            sampleRate = rate
+            lastTs = -1
+            Log.i(TAG, "taxa de audio do SDP: $rate Hz")
+        }
+    }
 
     fun feed(payload: ByteArray, payloadType: Int, rtpTimestamp: Long) {
         if (!enabled || payload.isEmpty()) return

@@ -37,6 +37,9 @@ class CameraViewModel(app: Application) : AndroidViewModel(app) {
     var offsetX by mutableStateOf(0f)
     var offsetY by mutableStateOf(0f)
     var rotation by mutableStateOf(0)
+    /** Dimensoes reais do quadro decodificado (0 = ainda desconhecidas). */
+    var videoW by mutableStateOf(0)
+    var videoH by mutableStateOf(0)
     var scanning by mutableStateOf(false)
     var foundHosts by mutableStateOf(listOf<String>())
     /** Mute persistido (issue #64): sobrevive ao processo ser morto. */
@@ -82,9 +85,11 @@ class CameraViewModel(app: Application) : AndroidViewModel(app) {
     var batteryHint by mutableStateOf(false)
     private val dropTimes = ArrayDeque<Long>()
 
-    // Tamanho do quadro do video na tela (nao e estado de UI: so geometria).
+    // Tamanho da area de video e do quadro letterboxed (geometria, nao UI).
     var viewW = 0f
     var viewH = 0f
+    var videoBoxW = 0f
+    var videoBoxH = 0f
 
     private var scanner: LanScanner? = null
     private val main = Handler(Looper.getMainLooper())
@@ -133,6 +138,14 @@ class CameraViewModel(app: Application) : AndroidViewModel(app) {
                 main.post { status = msg }
             }
             s.onFirstFrame = { main.post { streaming = true } }
+            s.onVideoSize = { w, h ->
+                main.post {
+                    if (w > 0 && h > 0) {
+                        videoW = w
+                        videoH = h
+                    }
+                }
+            }
             s.onLost = {
                 main.post {
                     streaming = false
@@ -305,9 +318,12 @@ class CameraViewModel(app: Application) : AndroidViewModel(app) {
         val nx = offsetX * f + dx * (1f - f) + panX
         val ny = offsetY * f + dy * (1f - f) + panY
         zoom = newZoom
-        val swapped = rotation == 90 || rotation == 270
-        val contentW = if (swapped) newZoom * h else newZoom * w
-        val contentH = if (swapped) newZoom * w else newZoom * h
+        // O conteudo visivel e o box 16:9 (letterbox); o pan so pode revelar
+        // ate as bordas desse conteudo dentro da area total da tela.
+        val boxW = if (videoBoxW > 0f) videoBoxW else w
+        val boxH = if (videoBoxH > 0f) videoBoxH else h
+        val contentW = newZoom * boxW
+        val contentH = newZoom * boxH
         val maxX = ((contentW - w) / 2f).coerceAtLeast(0f)
         val maxY = ((contentH - h) / 2f).coerceAtLeast(0f)
         offsetX = nx.coerceIn(-maxX, maxX)

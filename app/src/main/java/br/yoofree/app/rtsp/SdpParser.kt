@@ -15,6 +15,8 @@ data class SdpInfo(
     val sps: ByteArray?,
     val pps: ByteArray?,
     val vps: ByteArray?,
+    /** Taxa do audio G.711 no rtpmap (ex.: PCMA/16000 -> 16000); null se ausente. */
+    val audioRate: Int? = null,
 )
 
 object SdpParser {
@@ -30,6 +32,7 @@ object SdpParser {
         var sps: ByteArray? = null
         var pps: ByteArray? = null
         var vps: ByteArray? = null
+        var audioRate: Int? = null
 
         for (raw in sdp.lineSequence()) {
             val line = raw.trim()
@@ -46,11 +49,17 @@ object SdpParser {
                     parts.drop(3).mapNotNull { it.toIntOrNull() }.forEach { audioPts.add(it) }
                 }
                 line.startsWith("a=rtpmap:") -> {
-                    val m = Regex("^a=rtpmap:(\\d+)\\s+([^/\\s]+)", RegexOption.IGNORE_CASE)
+                    val m = Regex("^a=rtpmap:(\\d+)\\s+([^/\\s]+)(?:/(\\d+))?", RegexOption.IGNORE_CASE)
                         .find(line) ?: continue
                     val pt = m.groupValues[1].toIntOrNull() ?: continue
                     val enc = m.groupValues[2].uppercase()
                     rtpmap[pt] = enc
+                    val clock = m.groupValues.getOrNull(3)?.toIntOrNull()
+                    if (section == "audio" && (enc == "PCMA" || enc == "PCMU" || enc == "G711") &&
+                        clock != null && audioRate == null
+                    ) {
+                        audioRate = clock
+                    }
                     if (section == "video" && videoCodec == null) {
                         videoCodec = when (enc) {
                             "H264", "AVC", "X264" -> "AVC"
@@ -110,6 +119,7 @@ object SdpParser {
             sps = sps,
             pps = pps,
             vps = vps,
+            audioRate = audioRate,
         )
     }
 

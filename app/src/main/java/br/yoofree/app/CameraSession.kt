@@ -54,6 +54,8 @@ class CameraSession(
 
     /** Avisa a UI no primeiro frame realmente decodificado (badge AO VIVO). */
     var onFirstFrame: (() -> Unit)? = null
+    /** Dimensoes reais do quadro saindo do decoder (letterbox sem corte). */
+    var onVideoSize: ((Int, Int) -> Unit)? = null
     @Volatile private var firstFrameSent = false
 
     init {
@@ -64,6 +66,7 @@ class CameraSession(
                 onFirstFrame?.invoke()
             }
         }
+        decoder.onVideoSize = { w, h -> onVideoSize?.invoke(w, h) }
     }
     /** Stream caiu: some o badge AO VIVO ate voltar. */
     var onLost: (() -> Unit)? = null
@@ -126,6 +129,10 @@ class CameraSession(
 
     override fun onAudio(payload: ByteArray, payloadType: Int, rtpTimestamp: Long) {
         audio.feed(payload, payloadType, rtpTimestamp)
+    }
+
+    override fun onAudioRate(sampleRate: Int) {
+        audio.setSampleRate(sampleRate)
     }
 
     override fun onVideoCodec(
