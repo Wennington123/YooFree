@@ -77,6 +77,7 @@ import androidx.compose.material.icons.rounded.Stop
 import androidx.compose.material.icons.rounded.Videocam
 import androidx.compose.material.icons.rounded.VolumeOff
 import androidx.compose.material.icons.rounded.VolumeUp
+import androidx.compose.material.icons.rounded.VpnKey
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.FilterChip
@@ -744,10 +745,14 @@ private fun ConnectArea(
     prefs: android.content.SharedPreferences,
     surfaceReady: Boolean,
 ) {
+    var vpnOpen by remember { mutableStateOf(false) }
     // Ao abrir a tela (ou voltar a ficar desconectado), checa as cameras salvas:
     // o probe usa a rota normal do aparelho, entao vale na LAN e por VPN.
     LaunchedEffect(vm.savedCameras, vm.connected) {
         if (!vm.connected && vm.savedCameras.isNotEmpty()) vm.checkSavedCameras()
+    }
+    LaunchedEffect(vm.connected) {
+        vpnOpen = !vm.connected && vm.savedCameras.isNotEmpty()
     }
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         AnimatedVisibility(
@@ -840,14 +845,6 @@ private fun ConnectArea(
                 )
 
                 AnimatedVisibility(
-                    visible = vm.savedCameras.isNotEmpty(),
-                    enter = fadeIn() + expandVertically(),
-                    exit = fadeOut() + shrinkVertically(),
-                ) {
-                    SavedCamerasSection(vm)
-                }
-
-                AnimatedVisibility(
                     visible = vm.foundHosts.isNotEmpty(),
                     enter = fadeIn() + expandVertically(),
                     exit = fadeOut() + shrinkVertically(),
@@ -871,26 +868,58 @@ private fun ConnectArea(
             }
         }
         ConnectButton(vm, prefs, surfaceReady)
+        // Opcao sempre visivel (inclusive com a camera conectada): lista as
+        // cameras VPN salvas e permite checar o alcance por VPN.
+        OutlinedButton(
+            onClick = {
+                vpnOpen = !vpnOpen
+                if (vpnOpen) vm.checkSavedCameras()
+            },
+            shape = CircleShape,
+            border = BorderStroke(1.dp, Hairline),
+            colors = ButtonDefaults.outlinedButtonColors(contentColor = TextHigh),
+            contentPadding = PaddingValues(horizontal = 14.dp, vertical = 0.dp),
+            modifier = Modifier.fillMaxWidth().height(44.dp),
+        ) {
+            Icon(
+                imageVector = Icons.Rounded.VpnKey,
+                contentDescription = null,
+                modifier = Modifier.size(18.dp),
+            )
+            Spacer(Modifier.width(8.dp))
+            Text(
+                text = stringResource(R.string.vpn_cameras_button, vm.savedCameras.size),
+                style = MaterialTheme.typography.labelLarge,
+                modifier = Modifier.weight(1f),
+            )
+            Icon(
+                imageVector = if (vpnOpen) Icons.Rounded.KeyboardArrowUp else Icons.Rounded.KeyboardArrowDown,
+                contentDescription = null,
+                modifier = Modifier.size(18.dp),
+            )
+        }
+        AnimatedVisibility(
+            visible = vpnOpen,
+            enter = fadeIn() + expandVertically(),
+            exit = fadeOut() + shrinkVertically(),
+        ) {
+            VpnCamerasSection(vm)
+        }
     }
 }
 
 /**
- * Lista de cameras salvas na tela unica, com estado de alcance ("Verificar").
+ * Lista de cameras VPN salvas na tela unica, com estado de alcance ("Verificar").
  * O probe usa a rota normal do aparelho: funciona na LAN e tambem por VPN.
  */
 @Composable
-private fun SavedCamerasSection(vm: CameraViewModel) {
+private fun VpnCamerasSection(vm: CameraViewModel) {
     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
         Row(
             modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
+            horizontalArrangement = Arrangement.End,
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Text(
-                text = stringResource(R.string.saved_cameras_title),
-                style = MaterialTheme.typography.labelMedium,
-                color = TextLow,
-            )
             TextButton(
                 onClick = { vm.checkSavedCameras() },
                 contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp),
@@ -908,10 +937,17 @@ private fun SavedCamerasSection(vm: CameraViewModel) {
                 )
             }
         }
-        Column(
-            verticalArrangement = Arrangement.spacedBy(6.dp),
-            modifier = Modifier.heightIn(max = 132.dp).verticalScroll(rememberScrollState()),
-        ) {
+        if (vm.savedCameras.isEmpty()) {
+            Text(
+                text = stringResource(R.string.vpn_cameras_empty),
+                style = MaterialTheme.typography.bodySmall,
+                color = TextLow,
+            )
+        } else {
+            Column(
+                verticalArrangement = Arrangement.spacedBy(6.dp),
+                modifier = Modifier.heightIn(max = 132.dp).verticalScroll(rememberScrollState()),
+            ) {
             vm.savedCameras.forEach { cam ->
                 val state = vm.savedStatus[cam.host]
                 val selected = vm.host.trim() == cam.host.trim()
@@ -978,6 +1014,7 @@ private fun SavedCamerasSection(vm: CameraViewModel) {
                         }
                     }
                 }
+            }
             }
         }
     }

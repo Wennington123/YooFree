@@ -159,11 +159,12 @@
     <string name="grid_use_current">Usar camera atual</string>
     <string name="grid_save">Salvar</string>
     <string name="grid_cancel">Cancelar</string>
-    <string name="saved_cameras_title">Câmeras salvas</string>
+    <string name="vpn_cameras_button">Câmeras VPN (%1$d)</string>
+    <string name="vpn_cameras_empty">Nenhuma câmera VPN salva ainda. Conecte a uma câmera (ex.: 192.168.1.2) que ela entra aqui automaticamente.</string>
     <string name="action_check_saved">Verificar</string>
     <string name="saved_camera_checking">Verificando…</string>
     <string name="saved_camera_online">Online</string>
     <string name="saved_camera_offline">Offline</string>
     <string name="saved_camera_unchecked">Não verificada</string>
-    <string name="saved_camera_remove">Remover câmera salva</string>
+    <string name="saved_camera_remove">Remover câmera VPN</string>
 </resources>
