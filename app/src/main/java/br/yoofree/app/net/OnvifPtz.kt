@@ -7,6 +7,7 @@ import java.net.HttpURLConnection
 import java.net.SocketTimeoutException
 import java.net.URL
 import java.security.MessageDigest
+import java.util.Locale
 import java.util.concurrent.Executors
 
 /**
@@ -41,9 +42,9 @@ class OnvifPtz(
             var reachable = false
             for (url in listOf(mediaUrl, ptzUrl)) {
                 try {
-                    val r = soap(url, GET_PROFILES_ACTION, GET_PROFILES_BODY)
+                    val r = sendWithFallback(url, GET_PROFILES_ACTION, onvifGetProfilesBody())
                     reachable = true
-                    if (r.code in 200..299) {
+                    if (r.code in 200..299 && onvifFaultMessage(r.body, password) == null) {
                         Regex("<(?:\\w+:)?ProfileToken>([^<]+)</(?:\\w+:)?ProfileToken>")
                             .find(r.body)?.groupValues?.get(1)?.trim()?.let { token = it }
                         ok = true
@@ -87,23 +88,28 @@ class OnvifPtz(
         val body: String
         val action: String
         when (command) {
-            "LEFT" -> { body = moveBody(-0.5, 0.0, 0.0); action = MOVE_ACTION }
-            "RIGHT" -> { body = moveBody(0.5, 0.0, 0.0); action = MOVE_ACTION }
-            "UP" -> { body = moveBody(0.0, 0.5, 0.0); action = MOVE_ACTION }
-            "DOWN" -> { body = moveBody(0.0, -0.5, 0.0); action = MOVE_ACTION }
-            "ZOOM_IN" -> { body = moveBody(0.0, 0.0, 0.5); action = MOVE_ACTION }
-            "ZOOM_OUT" -> { body = moveBody(0.0, 0.0, -0.5); action = MOVE_ACTION }
-            "STOP", "ZOOM_STOP" -> { body = stopBody(); action = STOP_ACTION }
+            "LEFT" -> { body = onvifMoveBody(-0.5, 0.0, 0.0, token); action = MOVE_ACTION }
+            "RIGHT" -> { body = onvifMoveBody(0.5, 0.0, 0.0, token); action = MOVE_ACTION }
+            "UP" -> { body = onvifMoveBody(0.0, 0.5, 0.0, token); action = MOVE_ACTION }
+            "DOWN" -> { body = onvifMoveBody(0.0, -0.5, 0.0, token); action = MOVE_ACTION }
+            "ZOOM_IN" -> { body = onvifMoveBody(0.0, 0.0, 0.5, token); action = MOVE_ACTION }
+            "ZOOM_OUT" -> { body = onvifMoveBody(0.0, 0.0, -0.5, token); action = MOVE_ACTION }
+            "STOP", "ZOOM_STOP" -> { body = onvifStopBody(token); action = STOP_ACTION }
             else -> return true
         }
         val started = System.currentTimeMillis()
         return try {
-            val r = soap(ptzUrl, action, body)
+            val r = sendWithFallback(ptzUrl, action, body)
+            val fault = onvifFaultMessage(r.body, password)
+            if (fault != null) {
+                YooLog.add("WARN", "ONVIF", "PTZ $command SOAP Fault: $fault")
+            }
+            val accepted = r.code in 200..299 && fault == null
             YooLog.add(
-                if (r.code in 200..299) "INFO" else "WARN", "ONVIF",
+                if (accepted) "INFO" else "WARN", "ONVIF",
                 "PTZ $command -> HTTP ${r.code} (${System.currentTimeMillis() - started}ms)"
             )
-            r.code in 200..299
+            accepted
         } catch (e: ConnectException) {
             YooLog.add("WARN", "ONVIF", "PTZ $command: ONVIF indisponivel (${e.message})")
             false
@@ -122,6 +128,40 @@ class OnvifPtz(
     }
 
     private data class Resp(val code: Int, val body: String)
+
+    /**
+     * Envia o SOAP com WS-Security UsernameToken (quando ha senha) e, se o
+     * firmware devolver Fault ou fechar a conexao, tenta de novo sem o header.
+     */
+    private fun sendWithFallback(url: String, action: String, innerBody: String): Resp {
+        val variants = if (password.isNotEmpty()) listOf(true, false) else listOf(false)
+        var last: Resp? = null
+        var lastError: IOException? = null
+        for (withSecurity in variants) {
+            try {
+                val security = if (withSecurity) onvifSecurityHeader(username, password) else null
+                val r = soap(url, action, onvifEnvelope(innerBody, security))
+                last = r
+                val fault = onvifFaultMessage(r.body, password)
+                if (fault != null) {
+                    YooLog.add(
+                        "WARN", "ONVIF",
+                        "SOAP Fault${if (withSecurity) " (com WS-Security)" else ""}: $fault"
+                    )
+                    if (withSecurity) continue
+                    return r
+                }
+                if (r.code in 200..299 || !withSecurity) return r
+                YooLog.add("WARN", "ONVIF", "SOAP HTTP ${r.code} com WS-Security; tentando sem")
+            } catch (e: IOException) {
+                lastError = e
+                if (!withSecurity) throw e
+                YooLog.add("WARN", "ONVIF", "SOAP falhou com WS-Security (${e.message}); tentando sem")
+            }
+        }
+        last?.let { return it }
+        throw lastError ?: IOException("SOAP sem resposta")
+    }
 
     private fun soap(url: String, action: String, body: String): Resp {
         var auth: String? = null
@@ -183,32 +223,74 @@ class OnvifPtz(
 
     private fun md5(s: String): String =
         MessageDigest.getInstance("MD5").digest(s.toByteArray(Charsets.UTF_8))
-            .joinToString("") { "%02x".format(it) }
-
-    private fun moveBody(x: Double, y: Double, zoom: Double): String {
-        val panTilt = if (x != 0.0 || y != 0.0) "<tt:PanTilt x=\"%.2f\" y=\"%.2f\"/>".format(x, y) else ""
-        val z = if (zoom != 0.0) "<tt:Zoom x=\"%.2f\"/>".format(zoom) else ""
-        return SOAP_HEAD + "<tptz:ContinuousMove xmlns:tptz=\"http://www.onvif.org/ver20/ptz/wsdl\" xmlns:tt=\"http://www.onvif.org/ver10/schema\">" +
-            "<tptz:ProfileToken>$token</tptz:ProfileToken>" +
-            "<tptz:Velocity>$panTilt$z</tptz:Velocity>" +
-            "</tptz:ContinuousMove>" + SOAP_TAIL
-    }
-
-    private fun stopBody(): String =
-        SOAP_HEAD + "<tptz:Stop xmlns:tptz=\"http://www.onvif.org/ver20/ptz/wsdl\" xmlns:tt=\"http://www.onvif.org/ver10/schema\">" +
-            "<tptz:ProfileToken>$token</tptz:ProfileToken>" +
-            "<tptz:PanTilt>true</tptz:PanTilt><tptz:Zoom>true</tptz:Zoom>" +
-            "</tptz:Stop>" + SOAP_TAIL
+            .joinToString("") { String.format(Locale.US, "%02x", it) }
 
     private companion object {
         const val MOVE_ACTION = "http://www.onvif.org/ver20/ptz/wsdl/ContinuousMove"
         const val STOP_ACTION = "http://www.onvif.org/ver20/ptz/wsdl/Stop"
         const val GET_PROFILES_ACTION = "http://www.onvif.org/ver10/media/wsdl/GetProfiles"
-        const val SOAP_HEAD = "<?xml version=\"1.0\" encoding=\"UTF-8\"?>" +
-            "<s:Envelope xmlns:s=\"http://www.w3.org/2003/05/soap-envelope\"><s:Body>"
-        const val SOAP_TAIL = "</s:Body></s:Envelope>"
-        const val GET_PROFILES_BODY = SOAP_HEAD +
-            "<trt:GetProfiles xmlns:trt=\"http://www.onvif.org/ver10/media/wsdl\" xmlns:tt=\"http://www.onvif.org/ver10/schema\"/>" +
-            SOAP_TAIL
     }
 }
+
+// --- Montagem do XML SOAP (funcoes puras para teste em JVM) ---
+
+private const val SOAP_OPEN =
+    "<?xml version=\"1.0\" encoding=\"UTF-8\"?>" +
+        "<s:Envelope xmlns:s=\"http://www.w3.org/2003/05/soap-envelope\">"
+
+internal fun onvifEnvelope(innerBody: String, securityHeader: String?): String =
+    SOAP_OPEN + (securityHeader ?: "") + "<s:Body>" + innerBody + "</s:Body></s:Envelope>"
+
+internal fun onvifSecurityHeader(username: String, password: String): String =
+    "<s:Header><wsse:Security " +
+        "xmlns:wsse=\"http://docs.oasis-open.org/wss/2004/01/oasis-200401-wss-wssecurity-secext-1.0.xsd\" " +
+        "xmlns:wsu=\"http://docs.oasis-open.org/wss/2004/01/oasis-200401-wss-wssecurity-utility-1.0.xsd\">" +
+        "<wsse:UsernameToken>" +
+        "<wsse:Username>${onvifXmlEscape(username)}</wsse:Username>" +
+        "<wsse:Password Type=\"http://docs.oasis-open.org/wss/2004/01/oasis-200401-wss-username-token-profile-1.0#PasswordText\">" +
+        "${onvifXmlEscape(password)}</wsse:Password>" +
+        "</wsse:UsernameToken></wsse:Security></s:Header>"
+
+internal fun onvifMoveBody(x: Double, y: Double, zoom: Double, token: String = DEFAULT_TOKEN): String {
+    val panTilt = if (x != 0.0 || y != 0.0) {
+        String.format(Locale.US, "<tt:PanTilt x=\"%.2f\" y=\"%.2f\"/>", x, y)
+    } else ""
+    val z = if (zoom != 0.0) String.format(Locale.US, "<tt:Zoom x=\"%.2f\"/>", zoom) else ""
+    // Ponto decimal sempre (Locale.US): em pt-BR "%.2f" virava "-0,50" e o
+    // parser ONVIF da camera ignorava o comando sem erro.
+    return "<tptz:ContinuousMove xmlns:tptz=\"http://www.onvif.org/ver20/ptz/wsdl\" " +
+        "xmlns:tt=\"http://www.onvif.org/ver10/schema\">" +
+        "<tptz:ProfileToken>$token</tptz:ProfileToken>" +
+        "<tptz:Velocity>$panTilt$z</tptz:Velocity>" +
+        "<tptz:Timeout>PT1S</tptz:Timeout>" +
+        "</tptz:ContinuousMove>"
+}
+
+internal fun onvifStopBody(token: String = DEFAULT_TOKEN): String =
+    "<tptz:Stop xmlns:tptz=\"http://www.onvif.org/ver20/ptz/wsdl\" xmlns:tt=\"http://www.onvif.org/ver10/schema\">" +
+        "<tptz:ProfileToken>$token</tptz:ProfileToken>" +
+        "<tptz:PanTilt>true</tptz:PanTilt><tptz:Zoom>true</tptz:Zoom>" +
+        "</tptz:Stop>"
+
+internal fun onvifGetProfilesBody(): String =
+    "<trt:GetProfiles xmlns:trt=\"http://www.onvif.org/ver10/media/wsdl\" " +
+        "xmlns:tt=\"http://www.onvif.org/ver10/schema\"/>"
+
+private const val DEFAULT_TOKEN = "IPCProfilesToken0"
+
+/** Mensagem de SOAP Fault (faultstring/Reason/Text/faultcode), ou null. */
+internal fun onvifFaultMessage(body: String, password: String = ""): String? {
+    if (body.isBlank()) return null
+    val isFault = Regex("<(?:\\w+:)?Fault[\\s>]").containsMatchIn(body)
+    if (!isFault) return null
+    val text = Regex("<(?:\\w+:)?(?:faultstring|Text|Reason)[^>]*>([^<]+)<", RegexOption.IGNORE_CASE)
+        .find(body)?.groupValues?.get(1)?.trim()?.takeIf { it.isNotEmpty() }
+        ?: Regex("<(?:\\w+:)?faultcode[^>]*>([^<]+)<", RegexOption.IGNORE_CASE)
+            .find(body)?.groupValues?.get(1)?.trim()?.takeIf { it.isNotEmpty() }
+        ?: "SOAP Fault"
+    return if (password.isNotEmpty()) text.replace(password, "***").take(200) else text.take(200)
+}
+
+internal fun onvifXmlEscape(v: String): String =
+    v.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
+        .replace("\"", "&quot;").replace("'", "&apos;")

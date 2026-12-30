@@ -28,6 +28,12 @@ class SdpParserTest {
         assertNotNull(info.pps)
     }
 
+    @Test fun parsesPcma16000AudioRate() {
+        val sdp = "m=audio 0 RTP/AVP 8\na=rtpmap:8 PCMA/16000\na=control:trackID=1"
+        val info = SdpParser.parse(sdp, "rtsp://192.168.1.50/onvif1", "192.168.1.50", 554)
+        assertEquals(16000, info.audioRate)
+    }
+
     @Test fun infersCodecFromSpropWithoutRtpmap() {
         val sps = byteArrayOf(0x42, 0x01, 0x01, 0x01)
         val sdp = "m=video 0 RTP/AVP 97\na=fmtp:97 sprop-sps=${b64(sps)};sprop-pps=AA==\na=control:streamid=0"

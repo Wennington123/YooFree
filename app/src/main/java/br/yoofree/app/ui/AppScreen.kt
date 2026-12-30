@@ -37,6 +37,7 @@ import androidx.compose.foundation.gestures.detectTransformGestures
 import androidx.compose.foundation.gestures.waitForUpOrCancellation
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -599,7 +600,7 @@ private fun VideoSurface(
     onSurfaceReady: (Boolean) -> Unit,
 ) {
     val shape = if (rounded) RoundedCornerShape(28.dp) else RectangleShape
-    Box(
+    BoxWithConstraints(
         modifier = modifier
             .clip(shape)
             .background(Color.Black)
@@ -619,17 +620,43 @@ private fun VideoSurface(
             },
         contentAlignment = Alignment.Center,
     ) {
-        AndroidView(
+        // Letterbox com as dimensoes reais do decoder: em retrato a cena 16:9
+        // inteira aparece (barras pretas), sem cortar as laterais; 1,0x = cena
+        // toda e o zoom digital so passa a cortar a partir dai.
+        val rawAspect = if (vm.videoW > 0 && vm.videoH > 0) {
+            vm.videoW.toFloat() / vm.videoH.toFloat()
+        } else {
+            16f / 9f
+        }
+        val aspect = rawAspect.coerceIn(0.25f, 4f)
+        val maxAspect = if (maxHeight.value > 0f) maxWidth.value / maxHeight.value else aspect
+        val boxW = if (maxAspect > aspect) maxHeight * aspect else maxWidth
+        val boxH = if (maxAspect > aspect) maxHeight else maxWidth / aspect
+        val rotated = vm.rotation == 90 || vm.rotation == 270
+        val rotationFit = if (rotated) minOf(aspect, 1f / aspect) else 1f
+
+        Box(
             modifier = Modifier
-                .fillMaxSize()
+                .size(boxW, boxH)
+                .onSizeChanged { vm.videoBoxW = it.width.toFloat(); vm.videoBoxH = it.height.toFloat() }
                 .graphicsLayer {
                     scaleX = vm.zoom
                     scaleY = vm.zoom
                     translationX = vm.offsetX
                     translationY = vm.offsetY
-                    rotationZ = vm.rotation.toFloat()
-                },
-            factory = { ctx ->
+                }
+        ) {
+            AndroidView(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .graphicsLayer {
+                        rotationZ = vm.rotation.toFloat()
+                        // A caixa continua 16:9; ao girar, o quadro encolhe para
+                        // caber inteiro dentro dela.
+                        scaleX = rotationFit
+                        scaleY = rotationFit
+                    },
+                factory = { ctx ->
                 TextureView(ctx).apply {
                     surfaceTextureListener = object : TextureView.SurfaceTextureListener {
                         override fun onSurfaceTextureAvailable(st: SurfaceTexture, w: Int, h: Int) {
@@ -651,11 +678,12 @@ private fun VideoSurface(
                             return true
                         }
 
-                        override fun onSurfaceTextureUpdated(st: SurfaceTexture) {}
+                            override fun onSurfaceTextureUpdated(st: SurfaceTexture) {}
+                        }
                     }
                 }
-            }
-        )
+            )
+        }
 
         if (!vm.connected) {
             EmptyVideoHint(compact = !rounded)

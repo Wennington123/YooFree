@@ -46,6 +46,9 @@ class RtspClient(
         /** Payload RTP de audio (G.711 etc). payloadType segue a RFC 3551. */
         fun onAudio(payload: ByteArray, payloadType: Int, rtpTimestamp: Long) {}
 
+        /** Taxa de amostragem do audio anunciada no SDP (ex.: PCMA/16000 -> 16000). */
+        fun onAudioRate(sampleRate: Int) {}
+
         /**
          * Codec do video decidido pelos primeiros pacotes: true = H.264 (AVC).
          * [sps]/[pps]/[vps] vem do SDP (sprop-parameter-sets) quando a camera
@@ -155,6 +158,7 @@ class RtspClient(
     @Volatile private var sdpCodec: CodecProbe.Codec? = null
     @Volatile private var sdpVideoPts: Set<Int> = emptySet()
     @Volatile private var sdpAudioPts: Set<Int> = emptySet()
+    @Volatile private var sdpAudioRate: Int? = null
     @Volatile private var codecIsAvc = false
     @Volatile private var codecGuessed = false
     @Volatile private var frameDecoded = false
@@ -310,6 +314,9 @@ class RtspClient(
         input = null
         output = null
         session = ""
+        authHeader = null
+        authChallenge = null
+        authNc.set(0)
     }
 
     /** Uma sessao do inicio ao fim: TCP, SETUP, PLAY e o laco de stream. */
@@ -321,57 +328,49 @@ class RtspClient(
         sdpCodec = null
         sdpVideoPts = emptySet()
         sdpAudioPts = emptySet()
+        sdpAudioRate = null
         keepAliveWithOptions = false
         sessionUrl = baseUrl
         Log.i(TAG, "conectando tcp $host:$port")
         connect()
 
-        // 1) SETUP direto, SEM DESCRIBE: em firmwares Yoosee/GW (HIipCamera) o
-        //    DESCRIBE cobra auth e empoisona a conexao - depois do 401, o SETUP
-        //    leva reset. OPTIONS -> SETUP -> PLAY sem auth funciona: o video vem
-        //    em /track1 e o audio em /track2 (G.711 tambem chega multiplexado).
-        //    DESCRIBE vira plano B, so pra achar tracks de firmwares exoticas.
+        // 1) DESCRIBE numa conexao propria ANTES do SETUP para colher o SDP
+        //    (sprop-parameter-sets). Cameras que nao mandam SPS/PPS in-band no
+        //    RTP so decodificam com o CSD do SDP; antes o SETUP direto dava 200
+        //    e o SDP nunca era lido (tela preta sem erro).
         var videoUrl: String? = null
         var audioUrl: String? = null
+        var sdpFromDescribe = false
+        runCatching {
+            val (code, sdp) = describe()
+            Log.i(TAG, "DESCRIBE -> $code")
+            YooLog.add("INFO", "RTSP", "DESCRIBE -> $code")
+            if (code == 200 && sdp.isNotBlank()) {
+                val info = applySdp(sdp, baseUrl)
+                videoUrl = info.videoUrl
+                audioUrl = info.audioUrl
+                sdpFromDescribe = videoUrl != null || info.sps != null
+                Log.i(TAG, "SDP video=$videoUrl audio=$audioUrl")
+                YooLog.add("INFO", "RTSP", "SDP video=$videoUrl audio=$audioUrl")
+            }
+        }.onFailure {
+            Log.i(TAG, "DESCRIBE indisponivel: ${it.message}")
+            YooLog.add("INFO", "RTSP", "DESCRIBE indisponivel: ${it.message}")
+        }
+
+        // 2) SETUP em conexao NOVA e SEM o Authorization aprendido no DESCRIBE:
+        //    varios firmwares recusam/fecham o SETUP quando ele leva auth, e o
+        //    dropSocket() tambem descarta o desafio Digest da conexao anterior.
+        //    OPTIONS -> SETUP -> PLAY sem auth funciona nas HIipCamera/Yoosee;
+        //    se o firmware exigir auth no SETUP, o request() refaz o 401 sozinho.
+        dropSocket()
+        connect()
         // Portas 10554/10555 sao O-KAM/VeePai/QC12: tenta o perfil av0_* direto
         // antes dos caminhos Yoosee/GW, sem esperar a varredura inteira.
         val okamFirst = if (port == 10554 || port == 10555) OKAM_PATHS.map { urlFor(it) } else emptyList()
         val directTargets = (okamFirst + listOf("$baseUrl/track1", baseUrl, urlFor("/media/video1"))).distinct()
-        var (setupCode, setupResponse) = runSetup(directTargets)
-
-        if (setupCode != 200) {
-            // 2) Plano B: DESCRIBE em conexao NOVA (a atual pode ter sido fechada
-            //    pelos SETUPS recusados; e o proprio DESCRIBE pode empoisonar).
-            YooLog.add("INFO", "RTSP", "SETUP direto recusado ($setupCode); tentando DESCRIBE")
-            dropSocket()
-            connect()
-            runCatching {
-                val (code, sdp) = describe()
-                Log.i(TAG, "DESCRIBE -> $code")
-                YooLog.add("INFO", "RTSP", "DESCRIBE -> $code")
-                if (code == 200 && sdp.isNotBlank()) {
-                    val info = applySdp(sdp, baseUrl)
-                    videoUrl = info.videoUrl
-                    audioUrl = info.audioUrl
-                    Log.i(TAG, "SDP video=$videoUrl audio=$audioUrl")
-                    YooLog.add("INFO", "RTSP", "SDP video=$videoUrl audio=$audioUrl")
-                } else if ((code == 401 || code == 403) && password.isEmpty()) {
-                    throw AuthRequired()
-                }
-            }.onFailure {
-                throwIfAuthError(it)
-                Log.i(TAG, "DESCRIBE indisponivel: ${it.message}")
-                YooLog.add("INFO", "RTSP", "DESCRIBE indisponivel: ${it.message}")
-            }
-
-            val sdpTargets = (listOfNotNull(videoUrl) + directTargets).distinct()
-            dropSocket()
-            connect()
-            runSetup(sdpTargets).let { (code, resp) ->
-                setupCode = code
-                setupResponse = resp
-            }
-        }
+        val setupTargets = (listOfNotNull(if (sdpFromDescribe) videoUrl else null) + directTargets).distinct()
+        var (setupCode, setupResponse) = runSetup(setupTargets)
 
         // 3) Ultimo recurso: varios firmwares so aceitam SETUP (ou DESCRIBE)
         //    em um caminho especifico (/live/ch0, /videoMain, /11...) e
@@ -467,6 +466,11 @@ class RtspClient(
         input = null
         output = null
         session = ""
+        // Auth e por conexao: o Authorization aprendido no DESCRIBE nao pode
+        // vazar para o SETUP da conexao seguinte (varios firmwares recusam).
+        authHeader = null
+        authChallenge = null
+        authNc.set(0)
     }
 
     private fun throwIfAuthError(t: Throwable) {
@@ -689,11 +693,14 @@ class RtspClient(
         sdpCodec = null
         sdpVideoPts = emptySet()
         sdpAudioPts = emptySet()
+        sdpAudioRate = null
         sdpSps = info.sps
         sdpPps = info.pps
         sdpVps = info.vps
         sdpVideoPts = info.videoPts
         sdpAudioPts = info.audioPts
+        sdpAudioRate = info.audioRate
+        info.audioRate?.let { listener.onAudioRate(it) }
         sdpCodec = when (info.videoCodec) {
             "AVC" -> CodecProbe.Codec.AVC
             "HEVC" -> CodecProbe.Codec.HEVC

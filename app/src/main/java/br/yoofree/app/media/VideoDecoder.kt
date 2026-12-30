@@ -31,6 +31,9 @@ class VideoDecoder(
     /** Dispara no primeiro quadro REALMENTE decodificado (nao no 1o pacote). */
     var onFirstFrame: (() -> Unit)? = null
 
+    /** Dimensoes reais do quadro (formato de saida do decoder, ja com crop). */
+    var onVideoSize: ((Int, Int) -> Unit)? = null
+
     private val lock = Object()
     private val queue = ArrayDeque<Pair<ByteArray, Long>>()
 
@@ -58,8 +61,8 @@ class VideoDecoder(
     @Volatile private var decoderAttempt = 0
     @Volatile private var consecutiveFailures = 0
     @Volatile private var fatalDecoderError = false
-    /** Quando o codec atual foi configurado e se ja recebeu algum buffer. */
-    private var configuredAt = 0L
+    /** Inicio da espera pelo primeiro quadro desta sessao/surface. */
+    private var frameWaitStart = 0L
     private var fedSinceConfig = false
 
     /** Volta a estrategia inicial (novo surface/sessao). Chamado com o lock. */
@@ -77,6 +80,7 @@ class VideoDecoder(
         synchronized(lock) {
             waitingKeyframe = true
             waitingSince = System.currentTimeMillis()
+            frameWaitStart = waitingSince
             resetDecoderStrategy()
         }
         Thread(::decodeLoop, "hevc-decoder").apply { isDaemon = true }.start()
@@ -102,6 +106,7 @@ class VideoDecoder(
             firstFrame = true
             waitingKeyframe = true
             waitingSince = System.currentTimeMillis()
+            frameWaitStart = waitingSince
             lock.notifyAll()
         }
     }
@@ -115,6 +120,7 @@ class VideoDecoder(
             queue.clear()
             waitingKeyframe = true
             waitingSince = System.currentTimeMillis()
+            if (firstFrame) frameWaitStart = waitingSince
             // Sessao nova: da outra chance ao video mesmo depois de desistir
             // (o stream pode ter mudado de perfil/resolucao).
             if (fatalDecoderError) resetDecoderStrategy()
@@ -135,6 +141,7 @@ class VideoDecoder(
             reconfigure = true
             waitingKeyframe = true
             waitingSince = System.currentTimeMillis()
+            if (firstFrame) frameWaitStart = waitingSince
             YooLog.add("INFO", "DEC", if (isAvc) "codec AVC (H.264)" else "codec HEVC (H.265)")
             lock.notifyAll()
         }
@@ -163,24 +170,63 @@ class VideoDecoder(
                 if (nal.size < 2) continue
                 if (avc) {
                     when (nal[0].toInt() and 0x1F) {
-                        7 -> if (!nal.contentEquals(sps)) { sps = nal; newCsd = true }
-                        8 -> if (!nal.contentEquals(pps)) { pps = nal; newCsd = true }
+                        7 -> {
+                            val cur = sps
+                            if (cur == null) {
+                                sps = Csd.normalized(nal)
+                                newCsd = true
+                            } else if (!Csd.avcSpsEquivalent(cur, nal)) {
+                                sps = Csd.normalized(nal)
+                                newCsd = true
+                            }
+                            // SPS equivalente ao em uso: ignora (reenvio in-band a cada IDR)
+                        }
+                        8 -> {
+                            val cur = pps
+                            if (cur == null) {
+                                pps = Csd.normalized(nal)
+                                newCsd = true
+                            } else if (!Csd.nalEquivalent(cur, nal)) {
+                                // PPS novo sozinho: guarda para a proxima configuracao,
+                                // mas nao reinicia o decoder (CSD in-band varia a cada GOP)
+                                pps = Csd.normalized(nal)
+                            }
+                        }
                         5 -> keyframe = true // IDR
                     }
                 } else {
                     when ((nal[0].toInt() ushr 1) and 0x3F) {
-                        32 -> if (!nal.contentEquals(vps)) { vps = nal; newCsd = true }
-                        33 -> if (!nal.contentEquals(sps)) { sps = nal; newCsd = true }
-                        34 -> if (!nal.contentEquals(pps)) { pps = nal; newCsd = true }
+                        32 -> {
+                            val cur = vps
+                            if (cur == null || !Csd.nalEquivalent(cur, nal)) {
+                                vps = Csd.normalized(nal)
+                                newCsd = true
+                            }
+                        }
+                        33 -> {
+                            val cur = sps
+                            if (cur == null || !Csd.nalEquivalent(cur, nal)) {
+                                sps = Csd.normalized(nal)
+                                newCsd = true
+                            }
+                        }
+                        34 -> {
+                            val cur = pps
+                            if (cur == null) {
+                                pps = Csd.normalized(nal)
+                                newCsd = true
+                            } else if (!Csd.nalEquivalent(cur, nal)) {
+                                pps = Csd.normalized(nal)
+                            }
+                        }
                         19, 20, 21 -> keyframe = true // IDR_W_RADL / IDR_N_LP / CRA
                     }
                 }
             }
             val csdOk = if (avc) sps != null && pps != null else vps != null && sps != null && pps != null
-            // CSD novo no meio do stream (camera reiniciou/reconectou): a thread
-            // de decode descarta o codec e reconfigura; ate um IDR novo, frame
-            // sem referencia sairia todo errado.
-            if (newCsd) {
+            // CSD realmente novo no meio do stream (mudou resolucao/perfil ou
+            // camera reiniciou): a thread de decode descarta o codec e reconfigura.
+            if (newCsd && csdOk) {
                 reconfigure = true
                 waitingKeyframe = true
                 waitingSince = System.currentTimeMillis()
@@ -257,8 +303,8 @@ class VideoDecoder(
                 // Codec aceitou buffers e nunca devolveu um quadro (HEVC 10-bit
                 // em decoder 8-bit, por exemplo): sem isso a tela fica preta
                 // para sempre com o status "Conectado" (issue #27).
-                if (firstFrame && fedSinceConfig &&
-                    System.currentTimeMillis() - configuredAt > NO_OUTPUT_TIMEOUT_MS
+                if (firstFrame && fedSinceConfig && frameWaitStart > 0 &&
+                    System.currentTimeMillis() - frameWaitStart > NO_OUTPUT_TIMEOUT_MS
                 ) {
                     codecFailed(
                         IllegalStateException("nenhum quadro decodificado em ${NO_OUTPUT_TIMEOUT_MS}ms"),
@@ -346,6 +392,7 @@ class VideoDecoder(
         synchronized(lock) {
             waitingKeyframe = true
             waitingSince = System.currentTimeMillis()
+            frameWaitStart = waitingSince
             reconfigure = true
         }
         releaseCodec()
@@ -397,7 +444,6 @@ class VideoDecoder(
             c.start()
             codec = c
             firstFrame = true
-            configuredAt = System.currentTimeMillis()
             fedSinceConfig = false
             YooLog.add(
                 "INFO", "DEC",
@@ -498,8 +544,13 @@ class VideoDecoder(
                         runCatching { c.releaseOutputBuffer(outIndex, true) }
                     }
                     outIndex == MediaCodec.INFO_OUTPUT_FORMAT_CHANGED -> {
-                        runCatching { c.outputFormat }.getOrNull()
-                            ?.let { Log.i(TAG, "formato de saida: $it") }
+                        val fmt = runCatching { c.outputFormat }.getOrNull()
+                        if (fmt != null) {
+                            Log.i(TAG, "formato de saida: $fmt")
+                            videoSizeOf(fmt)?.let { (w, h) ->
+                                if (w > 0 && h > 0) onVideoSize?.invoke(w, h)
+                            }
+                        }
                     }
                     else -> return true
                 }
@@ -508,6 +559,24 @@ class VideoDecoder(
             codecFailed(e, "drainOutput")
             return false
         }
+    }
+
+    /** Largura/altura reais do quadro, aplicando o crop do decoder se houver. */
+    private fun videoSizeOf(fmt: MediaFormat): Pair<Int, Int>? {
+        val w = runCatching { fmt.getInteger(MediaFormat.KEY_WIDTH) }.getOrNull() ?: return null
+        val h = runCatching { fmt.getInteger(MediaFormat.KEY_HEIGHT) }.getOrNull() ?: return null
+        val left = runCatching { fmt.getInteger("crop-left") }.getOrNull()
+        val right = runCatching { fmt.getInteger("crop-right") }.getOrNull()
+        val top = runCatching { fmt.getInteger("crop-top") }.getOrNull()
+        val bottom = runCatching { fmt.getInteger("crop-bottom") }.getOrNull()
+        if (left != null && right != null && top != null && bottom != null &&
+            right >= left && bottom >= top
+        ) {
+            val cw = right - left + 1
+            val ch = bottom - top + 1
+            if (cw > 0 && ch > 0) return cw to ch
+        }
+        return w to h
     }
 
     private companion object {
